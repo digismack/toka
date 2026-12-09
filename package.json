@@ -1,0 +1,12 @@
+{
+  "name": "toka",
+  "version": "1.0.0",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "private": true,
+  "license": "AGPL-3.0-or-later",
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.18.0"
+  }
+}

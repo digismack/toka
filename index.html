@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Strudel sketchpad</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&family=Inter:wght@400;500&family=Space+Mono&display=swap">
+  <style>
+    /* Vibes borrowed from the Hollowdepth design language: dark ground, warm
+       off-white type, hairlines, square corners, one orange accent. The strict
+       rules (monochrome, accent once and for state only) are not applied here. */
+    :root {
+      --ground: #0A0A0B;
+      --ground-raised: #141416;
+      --text: #EDEBE6;
+      --text-muted: #8B887F;
+      --text-faint: #56544E;
+      --hairline: rgba(237,235,230,0.12);
+      --hairline-strong: rgba(237,235,230,0.24);
+      --signal: #EE5B2B;
+      --sans: "Inter", -apple-system, "Helvetica Neue", Arial, sans-serif;
+      --label: "Space Mono", ui-monospace, Menlo, monospace;
+      --code: "Geist Mono", ui-monospace, Menlo, monospace;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    html, body { margin: 0; background: var(--ground); color: var(--text); font-family: var(--sans); }
+    body { display: grid; grid-template: auto 1fr / 240px 1fr; height: 100vh; }
+    header { grid-column: 1 / -1; }
+    main { overflow: auto; min-width: 0; }
+
+    header {
+      display: flex; align-items: center; gap: 12px;
+      padding: 4px 8px;
+      border-bottom: 1px solid var(--hairline);
+    }
+    #transport { display: flex; gap: 4px; }
+    #state {
+      margin-left: auto;
+      display: flex; align-items: center; gap: 8px;
+      font-family: var(--label); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.18em;
+      color: var(--text-muted);
+    }
+    #state .dot { width: 8px; height: 8px; background: var(--text-faint); }
+    #state[data-state="playing"] { color: var(--text); }
+    #state[data-state="playing"] .dot { background: var(--signal); }
+    #state[data-state="paused"] .dot { background: none; box-shadow: inset 0 0 0 1px var(--signal); }
+
+    /* Icon-only buttons (this project's choice; the name is in aria-label and the tooltip). */
+    button.icon {
+      display: grid; place-items: center;
+      width: 26px; height: 26px; padding: 0;
+      color: var(--text); background: transparent;
+      border: 1px solid var(--hairline-strong); border-radius: 0;
+      cursor: pointer;
+      transition: background 160ms var(--ease), color 160ms var(--ease);
+    }
+    button.icon svg { width: 10px; height: 10px; fill: currentColor; }
+    button.icon:hover { background: var(--text); color: var(--ground); border-color: var(--text); }
+    button:focus-visible, input:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+    @media (prefers-reduced-motion: reduce) { button.icon { transition: none; } }
+    /* The button for the current state lights up in the accent. */
+    body[data-state="playing"] #play, body[data-state="paused"] #pause { color: var(--signal); border-color: var(--signal); }
+    body[data-state="playing"] #play:hover, body[data-state="paused"] #pause:hover { background: var(--signal); color: var(--ground); }
+
+    /* Save bar: track name, tags, save, new. Save lights up when there are unsaved changes. */
+    /* Now playing: the track that is sounding, which can differ from the one open in the editor. */
+    #now { font-size: 0.85rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    body[data-state="paused"] #now { color: var(--text-muted); }
+
+    /* Editor bar: name and tags of the track open in the editor, save, new. */
+    #track {
+      display: flex; gap: 4px; align-items: center; padding: 4px 8px;
+      position: sticky; top: 0; z-index: 10; background: var(--ground); border-bottom: 1px solid var(--hairline);
+    }
+    input {
+      height: 26px; box-sizing: border-box; padding: 0 8px;
+      font: 0.85rem var(--sans); color: var(--text); background: transparent;
+      border: 1px solid var(--hairline); border-radius: 0;
+    }
+    input::placeholder { color: var(--text-faint); }
+    #name { width: 200px; }
+    #tags { width: 220px; font-family: var(--label); font-size: 0.72rem; }
+    body[data-dirty="true"] #save { color: var(--signal); border-color: var(--signal); }
+    body[data-dirty="true"] #save:hover { background: var(--signal); color: var(--ground); }
+    #direction { width: 190px; margin-left: 8px; }
+    button.icon:disabled { opacity: .4; cursor: default; }
+    body[data-remixing] #remix { color: var(--signal); border-color: var(--signal); opacity: 1; }
+    #msg { font-size: 0.78rem; color: var(--text-muted); }
+    #msg[data-error="true"] { color: var(--signal); }
+
+    /* Track browser: filter, favorites-only, sort; then collapsible sections of tracks. */
+    aside { border-right: 1px solid var(--hairline); overflow: auto; display: flex; flex-direction: column; }
+    #browse { display: flex; gap: 4px; padding: 8px; flex: none; }
+    #filter { flex: 1; min-width: 0; }
+    #sort {
+      height: 26px; padding: 0 4px; border-radius: 0;
+      font: 0.62rem var(--label); text-transform: uppercase; letter-spacing: 0.08em;
+      color: var(--text-muted); background: var(--ground); border: 1px solid var(--hairline);
+    }
+    #list button { font: 0.85rem/1.3 var(--sans); color: var(--text); background: none; border: 0; cursor: pointer; }
+    #list button.group, #all {
+      display: flex; gap: 6px; width: 100%; text-align: left; padding: 6px 8px;
+      font: 0.66rem var(--label); text-transform: uppercase; letter-spacing: 0.18em;
+      color: var(--text-muted); border-top: 1px solid var(--hairline-strong); background: var(--ground-raised);
+    }
+    #list button.group:hover, #all:hover { color: var(--text); }
+    #list button.group .count, #all .count { margin-left: auto; color: var(--text-faint); letter-spacing: 0; }
+    /* The row that collapses or expands every section: same layout as a section header, without the fill. */
+    #all { flex: none; border: 0; border-top: 1px solid var(--hairline); background: none; cursor: pointer; }
+    #all:disabled { opacity: .35; cursor: default; }
+    #all[hidden] { display: none; }
+    #list button.group.playing .count::before { content: "▶ "; color: var(--signal); }
+    #list ul { list-style: none; margin: 0; padding: 0; }
+    #list li.item { border-top: 1px solid var(--hairline); }
+    .row { display: flex; }
+    #list button.track { flex: 1; min-width: 0; text-align: left; padding: 8px; }
+    #list button.track:hover { background: var(--ground-raised); }
+    #list li.current button.track { box-shadow: inset 2px 0 0 var(--text); }
+    #list li.playing button.track > div:first-child::before { content: "▶ "; color: var(--signal); font-size: 0.7em; vertical-align: 0.15em; }
+    #list .when { color: var(--text-faint); font-size: 0.72rem; }
+    /* Star: outline until it is a favorite, then filled in the accent. */
+    button.star { flex: none; width: 30px; padding: 0; display: grid; place-items: center; }
+    button.star svg { width: 12px; height: 12px; fill: none; stroke: var(--text-faint); stroke-width: 1; }
+    button.star:hover svg { stroke: var(--text); }
+    button.star[aria-pressed="true"] svg { fill: var(--signal); stroke: var(--signal); }
+    #favs { border: 1px solid var(--hairline); width: 26px; height: 26px; background: none; cursor: pointer; }
+    .tags { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 8px; }
+    #list .tags button {
+      padding: 1px 5px;
+      font: 0.62rem var(--label); text-transform: uppercase; letter-spacing: 0.12em;
+      color: var(--text-muted); border: 1px solid var(--hairline);
+    }
+    #list .tags button:hover { color: var(--text); border-color: var(--hairline-strong); }
+    /* The open track also shows rename and delete, and its versions. */
+    .actions { display: flex; gap: 4px; padding: 0 8px 8px; }
+    .actions button.icon { width: 22px; height: 22px; border: 1px solid var(--hairline); color: var(--text-muted); }
+    .actions input { flex: 1; min-width: 0; height: 22px; }
+    #list ol { list-style: none; margin: 0; padding: 0 0 8px; }
+    #list ol button { display: block; width: 100%; text-align: left; padding: 3px 8px 3px 20px; font: 0.72rem var(--code); color: var(--text-muted); }
+    #list ol button:hover { background: var(--ground-raised); }
+    #list ol li.loaded button { color: var(--signal); }
+    #empty { padding: 8px; font-size: 0.8rem; line-height: 1.5; color: var(--text-muted); }
+    #empty code { font-family: var(--code); color: var(--text); }
+
+    /* Update notice: appears bottom right when index.html has changed since this page loaded. */
+    #update {
+      position: fixed; right: 12px; bottom: 12px; z-index: 20;
+      display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+      font: 0.68rem var(--label); text-transform: uppercase; letter-spacing: 0.14em;
+      color: var(--ground); background: var(--signal); border: 0; border-radius: 0; cursor: pointer;
+    }
+    #update[hidden] { display: none; }
+    #update svg { width: 11px; height: 11px; fill: currentColor; }
+    #update:hover { background: var(--text); }
+
+    /* The editor Strudel inserts: seat it on the ground colour. */
+    .cm-editor, .cm-gutters { background: var(--ground) !important; }
+    .cm-editor { padding: 8px 0; }
+    .cm-gutters { color: var(--text-faint) !important; border: 0 !important; }
+    .cm-content { color: var(--text); caret-color: var(--text); }
+  </style>
+  <script src="https://unpkg.com/@strudel/repl@latest"></script>
+</head>
+<body>
+<header>
+  <div id="transport">
+    <button class="icon" id="play" aria-label="Play" title="Play"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0l9 5-9 5z"/></svg></button>
+    <button class="icon" id="pause" aria-label="Pause" title="Pause"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0h3v10H1zM6 0h3v10H6z"/></svg></button>
+    <button class="icon" id="stop" aria-label="Stop" title="Stop"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0h10v10H0z"/></svg></button>
+  </div>
+  <div id="now" title="Now playing"></div>
+  <div id="state" data-state="stopped" role="status"><span class="dot"></span><span class="word">Stopped</span></div>
+</header>
+
+<aside>
+  <div id="browse">
+    <input id="filter" placeholder="Filter" aria-label="Filter by name or tag" title="Filter by name or tag" autocomplete="off">
+    <button class="star" id="favs" aria-label="Show favorites only" title="Show favorites only" aria-pressed="false"><svg viewBox="-1 -1 12 12" aria-hidden="true"><path d="M5 0l1.5 3.4 3.5.4-2.6 2.5.7 3.7L5 8.2 1.9 10l.7-3.7L0 3.8l3.5-.4z"/></svg></button>
+    <select id="sort" aria-label="Sort by" title="Sort by">
+      <option value="newest">Newest</option>
+      <option value="name">Name</option>
+      <option value="tempo">Tempo</option>
+    </select>
+  </div>
+  <button class="group" id="all" aria-label="Collapse all sections" title="Collapse all sections"><span></span><span>All</span><span class="count"></span></button>
+  <div id="list"></div>
+  <div id="empty" hidden></div>
+</aside>
+
+<main>
+<form id="track">
+  <input id="name" placeholder="Track name" aria-label="Track name" autocomplete="off">
+  <input id="tags" placeholder="tags, comma separated" aria-label="Tags, comma separated" autocomplete="off">
+  <button class="icon" id="save" aria-label="Save" title="Save (Cmd+S)"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0h8l2 2v8H0zM2 1v3h5V1zM2 6v3h6V6z" fill-rule="evenodd"/></svg></button>
+  <button class="icon" id="new" type="button" aria-label="New track" title="New track"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M4 0h2v4h4v2H6v4H4V6H0V4h4z"/></svg></button>
+  <input id="direction" placeholder="Remix direction (optional)" aria-label="Remix direction, optional" title="Optional: how the remix should differ, e.g. slower and emptier" autocomplete="off">
+  <button class="icon" id="remix" type="button" aria-label="Remix" title="Remix: have Claude write a variant of this as a new unsaved track"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 2h2.5L6 7h1.5V5.5L10 7.75 7.5 10V8.5H5.5L2 3.5H0zM0 7h2l1-1.4.9 1.3L2.5 8.5H0zM5.1 3.1L5.5 2.5h2V1L10 3.25 7.5 5.5V4H6z"/></svg></button>
+  <span id="msg" role="status"></span>
+</form>
+<!-- Ctrl+Enter = play / re-evaluate, Ctrl+. = stop -->
+<strudel-editor>
+<!--
+// First beat: change anything, then press Ctrl+Enter to hear it.
+setcpm(124/4) // 124 BPM, one cycle = one bar
+
+stack(
+  // drums: each string is one bar, split evenly between its steps
+  s("bd*4").bank("RolandTR909"),
+  s("~ cp ~ cp").bank("RolandTR909").gain(.7),
+  s("hh*8").bank("RolandTR909").gain("[.4 .7]*4"),
+
+  // bass: <...> steps through one note per bar, struct sets the rhythm
+  note("<a1 f1 c2 g1>").struct("x [~ x] x [~ x]")
+    .s("sawtooth").decay(.2).sustain(0)
+    .lpf(sine.range(300, 1500).slow(8)).lpq(8),
+
+  // chords: commas inside [] play notes together
+  note("<[a3,c4,e4] [f3,a3,c4] [c3,e3,g3] [g3,b3,d4]>")
+    .s("triangle").attack(.05).release(.3).room(.5).gain(.4)
+)
+-->
+</strudel-editor>
+</main>
+
+<button id="update" hidden title="The page has been updated. Click to reload."><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1a4 4 0 1 0 3.9 5H7.8A3 3 0 1 1 5 2c.8 0 1.5.3 2 .8L5.5 4.5H9.5V.5L7.8 2.2A4 4 0 0 0 5 1z"/></svg>Updated · click to reload</button>
+
+<script>
+  // The <strudel-editor> element exposes its editor once the library has set it up.
+  const el = document.querySelector('strudel-editor');
+  const ed = () => el.editor;
+  // Strudel puts its functions on the page as globals once the editor has loaded.
+  const audio = () => globalThis.getAudioContext?.();
+
+  // Load the code above into the editor. Strudel does this itself on a timer, but
+  // that can fire before the page has finished parsing and leave the editor empty.
+  el.setAttribute('code', el.innerHTML.replace('<!--', '').replace('-->', '').trim());
+
+  // Strudel's own coloured syntax theme, in the system-voice mono.
+  try {
+    ed().changeSetting('theme', 'strudelTheme');
+    ed().changeSetting('fontFamily', getComputedStyle(document.documentElement).getPropertyValue('--code'));
+    ed().changeSetting('fontSize', 16);
+  } catch (e) { console.warn('could not style the editor', e); }
+
+  // State label: stopped, playing, or paused.
+  const stateEl = document.getElementById('state');
+  const showState = () => {
+    const started = ed()?.repl.scheduler.started;
+    const s = !started ? 'stopped' : audio()?.state === 'suspended' ? 'paused' : 'playing';
+    stateEl.dataset.state = document.body.dataset.state = s;
+    stateEl.querySelector('.word').textContent = s[0].toUpperCase() + s.slice(1);
+  };
+  el.addEventListener('update', showState); // fires when Strudel starts or stops, Ctrl+Enter included
+
+  // Play: un-freeze the audio if it was paused, then run the current code
+  // (same as Ctrl+Enter). If already playing, this just applies your edits.
+  document.getElementById('play').onclick = async () => {
+    await audio()?.resume();
+    await ed().evaluate();
+    showState();
+  };
+  // Pause: freeze the whole audio engine mid-sound. Strudel's clock runs off the
+  // audio engine's time, so the pattern position freezes with it and Play
+  // continues exactly where it left off, ringing notes and reverb included.
+  document.getElementById('pause').onclick = async () => {
+    await audio()?.suspend();
+    showState();
+  };
+  // Stop: rewind to the start and cut everything still sounding, by
+  // disconnecting the output and effect chains (they are rebuilt on next Play).
+  document.getElementById('stop').onclick = async () => {
+    ed().stop();
+    globalThis.getSuperdoughAudioController?.().reset();
+    await audio()?.resume(); // in case Stop was pressed while paused
+    showState();
+  };
+
+  // ---- Tracks: save, browse, tag, version -------------------------------------
+  // Tracks are files under tracks/, written by server.js. Each save of changed
+  // code adds a version; older versions stay and can be loaded back.
+  const $ = (id) => document.getElementById(id);
+  const starter = el.getAttribute('code');
+  let tracks = [];
+  let current = null; // { slug, version, code } of what was last loaded or saved
+  let tryCode; // set below, once the editor exists
+  let playing = null; // { slug, name } of the track that is sounding
+
+  // Work out which track is sounding. Strudel plays the code that was last run
+  // (Play or Ctrl+Enter), and keeps playing it while you open other tracks, so the
+  // playing track is whichever one was in the editor at that moment.
+  // It is recorded where the code is run (see repl.evaluate below) and cleared on stop.
+  el.addEventListener('update', (e) => {
+    if (!e.detail.started) playing = null;
+    $('now').textContent = playing?.name ?? '';
+    render();
+  });
+
+  const api = async (path, opts) => {
+    const r = await fetch(path, opts);
+    if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+    return r;
+  };
+  const when = (v) => { // "2026-12-06T23-50-12-123Z" to a short local date and time
+    const d = new Date(v.replace(/T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z/, 'T$1:$2:$3.$4Z'));
+    return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  };
+  const parseTags = () => $('tags').value.split(',').map((t) => t.trim()).filter(Boolean);
+  const say = (text, isError, keep) => { // errors, and messages marked keep, stay until the next message
+    $('msg').textContent = text; $('msg').dataset.error = String(!!isError);
+    clearTimeout(say.t); if (!isError && !keep) say.t = setTimeout(() => $('msg').textContent = '', 4000);
+  };
+
+  const showDirty = () => {
+    const code = ed()?.code ?? '';
+    document.body.dataset.dirty = String(current ? code !== current.code : code !== starter);
+  };
+  el.addEventListener('update', showDirty); // fires as you type
+
+  // ---- Organizing: sections, favorites, sort, rename, delete -------------------
+  // Sections come from the tags. Anything tagged "track" goes under Tracks. Every
+  // other item goes under its most specific style tag: the tag that the fewest
+  // other beats share, as long as at least one does. Tempo tags (128bpm) and the
+  // beat/track tags themselves are not styles.
+  const ICON = {
+    star: '<svg viewBox="-1 -1 12 12" aria-hidden="true"><path d="M5 0l1.5 3.4 3.5.4-2.6 2.5.7 3.7L5 8.2 1.9 10l.7-3.7L0 3.8l3.5-.4z"/></svg>',
+    rename: '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 10V7.5l7-7L9.5 3l-7 7z"/></svg>',
+    trash: '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M3 0h4v1h3v2H0V1h3zM1 4h8v6H1z"/></svg>',
+  };
+  const store = (key, value) => { try { if (value !== undefined) localStorage[key] = JSON.stringify(value); return JSON.parse(localStorage[key] ?? 'null'); } catch { return null; } };
+  const collapsed = new Set(store('collapsed') ?? []);
+  let favsOnly = false;
+  let sectionNames = []; // the sections currently listed
+  let renaming = null; // slug of the track whose name is being edited in the sidebar
+  $('sort').value = store('sort') ?? 'newest';
+
+  const tempo = (t) => Number(t.tags.map((tag) => /^(\d+)bpm$/.exec(tag)?.[1]).find(Boolean) ?? Infinity);
+  const sorters = {
+    newest: (a, b) => b.versions[0].localeCompare(a.versions[0]),
+    name: (a, b) => a.name.localeCompare(b.name),
+    tempo: (a, b) => tempo(a) - tempo(b) || a.name.localeCompare(b.name), // slowest first; no tempo tag goes last
+  };
+  const isTrack = (t) => t.tags.includes('track');
+  const styleTags = (t) => t.tags.filter((tag) => tag !== 'beat' && tag !== 'track' && !/^\d+bpm$/.test(tag));
+  function sectionOf() { // returns a function giving each item's section name
+    const count = {};
+    for (const t of tracks) if (!isTrack(t)) for (const tag of styleTags(t)) count[tag] = (count[tag] || 0) + 1;
+    return (t) => isTrack(t) ? 'tracks'
+      : styleTags(t).filter((tag) => count[tag] > 1).sort((a, b) => count[a] - count[b])[0] ?? 'other';
+  }
+
+  function item(t) {
+    const li = document.createElement('li');
+    const isCurrent = current?.slug === t.slug;
+    li.className = 'item' + (isCurrent ? ' current' : '') + (playing?.slug === t.slug ? ' playing' : '');
+    const row = document.createElement('div');
+    row.className = 'row';
+    const b = document.createElement('button');
+    b.className = 'track';
+    b.innerHTML = '<div></div><div class="when"></div>';
+    b.children[0].textContent = t.name;
+    b.children[1].textContent = when(t.versions[0]) + (t.versions.length > 1 ? ' · ' + t.versions.length + ' versions' : '');
+    b.onclick = () => load(t, t.versions[0]);
+    const star = document.createElement('button');
+    star.className = 'star'; star.innerHTML = ICON.star;
+    star.setAttribute('aria-pressed', String(t.favorite));
+    star.title = t.favorite ? 'Remove from favorites' : 'Add to favorites';
+    star.setAttribute('aria-label', star.title + ': ' + t.name);
+    star.onclick = () => change(t, { favorite: !t.favorite });
+    row.append(b, star);
+    li.append(row);
+    if (t.tags.length) {
+      const tags = document.createElement('div');
+      tags.className = 'tags';
+      tags.append(...t.tags.map((tag) => {
+        const tb = document.createElement('button');
+        tb.textContent = tag; tb.title = 'Show everything tagged ' + tag;
+        tb.onclick = () => { $('filter').value = tag; render(); };
+        return tb;
+      }));
+      li.append(tags);
+    }
+    if (isCurrent) { // the open track shows rename and delete, then its versions, newest first
+      const actions = document.createElement('div');
+      actions.className = 'actions';
+      if (renaming === t.slug) {
+        const input = document.createElement('input');
+        input.id = 'rename'; input.value = t.name; input.setAttribute('aria-label', 'New name');
+        input.onkeydown = (e) => {
+          if (e.key === 'Enter') { renaming = null; change(t, { name: input.value }); }
+          if (e.key === 'Escape') { renaming = null; render(); }
+        };
+        input.onblur = () => { if (renaming) { renaming = null; render(); } };
+        actions.append(input);
+        setTimeout(() => { input.focus(); input.select(); });
+      } else {
+        const rn = document.createElement('button');
+        rn.className = 'icon'; rn.innerHTML = ICON.rename; rn.title = 'Rename'; rn.setAttribute('aria-label', 'Rename ' + t.name);
+        rn.onclick = () => { renaming = t.slug; render(); };
+        const del = document.createElement('button');
+        del.className = 'icon'; del.innerHTML = ICON.trash; del.title = 'Delete'; del.setAttribute('aria-label', 'Delete ' + t.name);
+        del.onclick = () => remove(t);
+        actions.append(rn, del);
+      }
+      li.append(actions);
+      if (t.versions.length > 1) {
+        const ol = document.createElement('ol');
+        ol.append(...t.versions.map((v, i) => {
+          const vli = document.createElement('li');
+          vli.className = current.version === v ? 'loaded' : '';
+          const vb = document.createElement('button');
+          vb.textContent = when(v) + (i === 0 ? ' (latest)' : '');
+          vb.onclick = () => load(t, v);
+          vli.append(vb);
+          return vli;
+        }));
+        li.append(ol);
+      }
+    }
+    return li;
+  }
+
+  function render() {
+    if (renaming && document.activeElement?.id === 'rename') return; // do not rebuild the list under a name being typed
+    const q = $('filter').value.trim().toLowerCase();
+    const searching = !!q || favsOnly;
+    const shown = tracks.filter((t) => (!favsOnly || t.favorite) && (!q || t.name.toLowerCase().includes(q) || t.tags.some((tag) => tag.includes(q))));
+    const section = sectionOf();
+    const groups = new Map();
+    for (const t of shown) { const k = section(t); groups.set(k, [...(groups.get(k) ?? []), t]); }
+    // Tracks first, then the styles by name, then anything left over.
+    const rank = (k) => k === 'tracks' ? 0 : k === 'other' ? 2 : 1;
+    const names = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+    $('list').replaceChildren(...names.map((k) => {
+      const items = groups.get(k).sort((a, b) => b.favorite - a.favorite || sorters[$('sort').value](a, b)); // favorites lead each section
+      const open = searching || !collapsed.has(k); // a filter opens every section so matches are never hidden
+      const sec = document.createElement('section');
+      const head = document.createElement('button');
+      head.className = 'group' + (!open && items.some((t) => t.slug === playing?.slug) ? ' playing' : '');
+      head.setAttribute('aria-expanded', String(open));
+      head.innerHTML = '<span></span><span></span><span class="count"></span>';
+      head.children[0].textContent = open ? '−' : '+';
+      head.children[1].textContent = k.replace(/-/g, ' ');
+      head.children[2].textContent = items.length;
+      head.onclick = () => { collapsed.has(k) ? collapsed.delete(k) : collapsed.add(k); store('collapsed', [...collapsed]); render(); };
+      sec.append(head);
+      if (open) { const ul = document.createElement('ul'); ul.append(...items.map(item)); sec.append(ul); }
+      return sec;
+    }));
+    $('favs').setAttribute('aria-pressed', String(favsOnly));
+    // One button for every section: collapses them all, or expands them all if none is open.
+    sectionNames = names;
+    const anyOpen = names.some((k) => !collapsed.has(k));
+    $('all').children[0].textContent = anyOpen ? '−' : '+';
+    $('all').children[2].textContent = shown.length;
+    $('all').hidden = !tracks.length;
+    $('all').title = anyOpen ? 'Collapse all sections' : 'Expand all sections';
+    $('all').setAttribute('aria-label', $('all').title);
+    $('all').disabled = searching; // a filter already opens everything
+    $('empty').hidden = shown.length > 0;
+    if (!shown.length) $('empty').textContent = !tracks.length ? 'No saved tracks yet. Name this one and press save.' : favsOnly && !q ? 'No favorites yet. Star one to see it here.' : 'Nothing matches.';
+  }
+
+  // Rename or favorite a track. A rename keeps every version; other tracks that
+  // use it with beat('old name') are not rewritten, so the message names them.
+  async function change(t, patch) {
+    try {
+      if (patch.name !== undefined && (!patch.name.trim() || patch.name.trim() === t.name)) return render();
+      const users = tracks.filter((x) => x.uses.includes(t.slug)).map((x) => x.name);
+      const u = await (await api('/api/tracks/' + t.slug, {
+        method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
+      })).json();
+      if (current?.slug === t.slug) { current.slug = u.slug; if ($('name').value.trim() === t.name) $('name').value = u.name; }
+      if (playing?.slug === t.slug) { playing = { slug: u.slug, name: u.name }; $('now').textContent = u.name; }
+      if (patch.name !== undefined) {
+        if (u.slug !== t.slug && users.length) say(`Renamed. ${users.join(', ')} still ${users.length > 1 ? 'use' : 'uses'} beat('${t.name}'); change that to '${u.name}'.`, true);
+        else say('Renamed.');
+      }
+      await refresh();
+    } catch (err) { say(err.message, true); render(); }
+  }
+
+  // Delete moves the track's folder into tracks/.trash, so it can be put back by hand.
+  async function remove(t) {
+    const users = tracks.filter((x) => x.uses.includes(t.slug)).map((x) => x.name);
+    const warn = users.length ? `\n\n${users.join(', ')} ${users.length > 1 ? 'use' : 'uses'} it and will stop working.` : '';
+    if (!confirm(`Delete "${t.name}" and all its versions?${warn}`)) return;
+    try {
+      await api('/api/tracks/' + t.slug, { method: 'DELETE' });
+      if (current?.slug === t.slug) { current = null; showDirty(); } // the code stays in the editor, unsaved
+      say('Deleted. It is in tracks/.trash if you want it back.');
+      await refresh();
+    } catch (err) { say(err.message, true); }
+  }
+  $('all').onclick = () => {
+    const anyOpen = sectionNames.some((k) => !collapsed.has(k));
+    for (const k of sectionNames) anyOpen ? collapsed.add(k) : collapsed.delete(k);
+    store('collapsed', [...collapsed]); render();
+  };
+  $('favs').onclick = () => { favsOnly = !favsOnly; render(); };
+  $('sort').onchange = () => { store('sort', $('sort').value); render(); };
+
+  async function refresh() {
+    tracks = await (await api('/api/tracks')).json();
+    render();
+  }
+
+  async function load(track, version) {
+    if (document.body.dataset.dirty === 'true' && !confirm('Discard unsaved changes?')) return;
+    const code = await (await api(`/api/tracks/${track.slug}/${version}`)).text();
+    ed().setCode(code);
+    $('name').value = track.name;
+    $('tags').value = track.tags.join(', ');
+    // Loading an older version leaves the latest as the saved baseline, so saving restores it as a new version.
+    current = { slug: track.slug, version, code };
+    showDirty(); render();
+  }
+
+  $('track').onsubmit = async (e) => {
+    e.preventDefault();
+    if (!$('name').value.trim()) { $('name').focus(); return say('Give the track a name first.'); }
+    try {
+      const code = ed().code;
+      const t = await (await api('/api/tracks', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: $('name').value, tags: parseTags(), code }),
+      })).json();
+      current = { slug: t.slug, version: t.versions[0], code };
+      say('Saved.');
+      showDirty(); await refresh();
+    } catch (err) { say('Could not save: ' + err.message); }
+  };
+  addEventListener('keydown', (e) => {
+    if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); $('track').requestSubmit(); }
+  });
+  $('new').onclick = () => {
+    if (document.body.dataset.dirty === 'true' && !confirm('Discard unsaved changes?')) return;
+    ed().setCode(starter); $('name').value = ''; $('tags').value = '';
+    current = null; showDirty(); render(); $('name').focus();
+  };
+  $('filter').oninput = render;
+
+  // ---- Mixing: use saved beats inside another track ----------------------------
+  // In any track's code:
+  //   beat('Night bus')               the latest saved version of that beat, as a pattern
+  //   beat('Night bus').onlyDrums()   just its drum layers (sounds with no pitch)
+  //   beat('Night bus').onlyNotes()   just its pitched layers (bass, chords, piano)
+  //   beat('Night bus').layer(4)      just the fourth layer of its stack(...), counting from 1
+  //   beat('Night bus').layer(1, 2, 3) several layers
+  // Combine them with Strudel's own stack(...) and arrange([bars, pattern], ...).
+  // The track's setcpm sets the tempo; a beat's own setcpm is ignored when mixed in.
+  const slugify = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const beats = new Map(); // slug -> pattern, rebuilt on every run so saved edits are picked up
+  globalThis.beat = (name) => {
+    // Strudel turns "double-quoted" text into a pattern, so a name written that way
+    // arrives as a pattern of its words; read the words back out of it.
+    if (name instanceof Pattern) name = name.queryArc(0, 1).map((h) => h.value).join(' ');
+    const pat = beats.get(slugify(name));
+    if (!pat) throw new Error(`beat('${name}') was not loaded. Write the name as plain text in single quotes.`);
+    return pat;
+  };
+  Pattern.prototype.onlyDrums = function () { return this.filterValues((v) => v.note === undefined && v.freq === undefined); };
+  // Each layer of a beat's stack(...) is numbered as the beat is loaded (see loadBeats).
+  Pattern.prototype.layer = function (...ns) { return this.filterValues((v) => ns.includes(v._layer)); };
+  Pattern.prototype.onlyNotes = function () { return this.filterValues((v) => v.note !== undefined || v.freq !== undefined); };
+
+  {
+    const repl = ed().repl;
+    const run = repl.evaluate;
+    // Before a track runs, find each beat("...") in it, fetch that beat's saved code,
+    // and evaluate it into a pattern. Beats may use other beats; a loop is an error.
+    async function loadBeats(code, chain) {
+      const names = [...code.replace(/\/\/.*$/gm, '').matchAll(/\bbeat\(\s*(["'`])(.+?)\1\s*\)/g)].map((m) => m[2]);
+      for (const name of names) {
+        const slug = slugify(name);
+        if (beats.has(slug)) continue;
+        if (chain.includes(slug)) throw new Error(`"${name}" uses itself, directly or through another beat.`);
+        const t = tracks.find((x) => x.slug === slug);
+        if (!t) throw new Error(`There is no saved beat called "${name}".`);
+        const src = await (await api(`/api/tracks/${slug}/${t.versions[0]}`)).text();
+        await loadBeats(src, [...chain, slug]);
+        // While this beat is evaluated, stack(...) also numbers its layers, so .layer(n) can pick them out.
+        const realStack = globalThis.stack;
+        globalThis.stack = (...layers) => realStack(...layers.map((l, i) => l instanceof Pattern ? l.withValue((v) => (v && typeof v === 'object' ? { ...v, _layer: i + 1 } : v)) : l));
+        let pat;
+        try { pat = await run(src, false); } finally { globalThis.stack = realStack; }
+        if (!pat) throw new Error(`"${name}" has an error: ${repl.state.evalError?.message ?? 'unknown'}`);
+        beats.set(slug, pat);
+      }
+    }
+    repl.evaluate = async (code, ...rest) => {
+      if (/\bbeat\(/.test(code)) {
+        // While the beats are evaluated, keep them from replacing what is playing or changing the tempo.
+        const sched = repl.scheduler, { setPattern, setCps } = sched;
+        // (Strudel's editor expects some pattern to be set, so one is kept if there was none.)
+        sched.setPattern = async (p) => { sched.pattern ??= p; }; sched.setCps = () => {};
+        try {
+          beats.clear();
+          await refresh();
+          await loadBeats(code, current ? [current.slug] : []);
+        } catch (err) { say(err.message, true); return; }
+        finally { sched.setPattern = setPattern; sched.setCps = setCps; }
+      }
+      const identity = { slug: current?.slug ?? null, name: $('name').value.trim() || 'Untitled' };
+      const pat = await run(code, ...rest);
+      if (pat && rest[0] !== false) { playing = identity; $('now').textContent = identity.name; render(); } // it ran, so it is what is sounding
+      return pat;
+    };
+    // Run code silently to see whether it works: nothing playing is replaced.
+    // Returns the error message, or null if the code is fine.
+    tryCode = async (code) => {
+      const sched = repl.scheduler, { setPattern, setCps } = sched;
+      sched.setPattern = async (p) => { sched.pattern ??= p; }; sched.setCps = () => {};
+      try {
+        if (/\bbeat\(/.test(code)) { beats.clear(); await refresh(); await loadBeats(code, []); }
+        return (await run(code, false)) ? null : (repl.state.evalError?.message ?? 'unknown error');
+      } catch (err) { return err.message; }
+      finally { sched.setPattern = setPattern; sched.setCps = setCps; }
+    };
+  }
+
+  // ---- Remix: ask Claude (through server.js) for a variant of what is in the editor ----
+  // The result is run silently first; if it fails, it goes back once with the error.
+  // It lands in the editor as a new unsaved track. Nothing is saved or played for you.
+  $('remix').onclick = async () => {
+    const name = $('name').value.trim() || 'Untitled', code = ed().code, tags = parseTags();
+    const ask = (extra) => api('/api/remix', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, code, direction: $('direction').value.trim(), ...extra }),
+    }).then((r) => r.json());
+    $('remix').disabled = true; document.body.dataset.remixing = 'true';
+    try {
+      say('Remixing ' + name + '… this can take up to a minute.', false, true);
+      let out = await ask();
+      let error = await tryCode(out.code);
+      if (error) { say('The first try had an error; asking for a fix…', false, true); const first = out.code; out = await ask({ previous: first, error }); error = await tryCode(out.code); }
+      if (ed().code !== code && !confirm('The editor changed while the remix was being written. Replace it with the remix?')) return say('Remix discarded.');
+      let n = 1, fresh;
+      do { fresh = name + ' remix' + (n > 1 ? ' ' + n : ''); n++; } while (tracks.some((t) => t.slug === slugify(fresh)));
+      ed().setCode(out.code);
+      $('name').value = fresh;
+      $('tags').value = [...new Set([...tags, 'remix'])].join(', ');
+      current = null; showDirty(); render();
+      if (error) say('The remix still has an error: ' + error, true);
+      else say('Remix ready. Press play to hear it, save to keep it.');
+    } catch (err) { say(err.message, true); }
+    finally { $('remix').disabled = false; delete document.body.dataset.remixing; }
+  };
+  // Show Strudel's own code errors too; otherwise they only reach the browser console.
+  el.addEventListener('update', (e) => {
+    if (e.detail.evalError) say(e.detail.evalError.message, true);
+    else if ($('msg').dataset.error === 'true' && !e.detail.pending) say(''); // the code ran, so clear the old error
+  });
+
+  // ---- Updates: notice changes made outside the page ----------------------------
+  // Every few seconds, ask the server whether index.html or the saved tracks have
+  // changed. New tracks are simply listed; a changed page shows a button to reload.
+  {
+    let seen; // what the server reported when this page first asked
+    const check = async () => {
+      if (document.hidden) return;
+      try {
+        const v = await (await fetch('/api/version', { cache: 'no-store' })).json();
+        seen ??= v;
+        if (v.ui !== seen.ui) $('update').hidden = false;
+        if (v.tracks !== seen.tracks) { seen.tracks = v.tracks; await refresh(); }
+      } catch {} // the server is down or restarting; try again next time
+    };
+    if (location.protocol !== 'file:') { check(); setInterval(check, 3000); document.addEventListener('visibilitychange', check); }
+    $('update').onclick = () => {
+      if (document.body.dataset.dirty === 'true' && !confirm('Reloading discards unsaved changes. Reload?')) return;
+      location.reload();
+    };
+  }
+
+  // On open, list the tracks and load the most recently saved one.
+  (async () => {
+    if (location.protocol === 'file:') {
+      $('empty').hidden = false;
+      $('empty').innerHTML = 'Saving needs the local server. Run <code>node server.js</code> in this folder, then open <code>http://localhost:4321</code>.';
+      return;
+    }
+    try {
+      await refresh();
+      if (tracks.length) await load(tracks[0], tracks[0].versions[0]);
+    } catch (err) { $('empty').hidden = false; $('empty').textContent = 'Could not load tracks: ' + err.message; }
+  })();
+</script>
+</body>
+</html>
