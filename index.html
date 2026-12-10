@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Strudel sketchpad</title>
+  <title>toka</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400&family=Inter:wght@400;500&family=Space+Mono&display=swap">
@@ -28,7 +28,8 @@
     html, body { margin: 0; background: var(--ground); color: var(--text); font-family: var(--sans); }
     body { display: grid; grid-template: auto 1fr / 240px 1fr; height: 100vh; }
     header { grid-column: 1 / -1; }
-    main { overflow: auto; min-width: 0; }
+    main { display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+    #edwrap { flex: 1; min-height: 0; overflow: auto; }
 
     header {
       display: flex; align-items: center; gap: 12px;
@@ -90,7 +91,7 @@
     #msg { font-size: 0.78rem; color: var(--text-muted); }
     #msg[data-error="true"] { color: var(--signal); }
 
-    /* Track browser: filter, favorites-only, sort; then collapsible sections of tracks. */
+    /* Track browser: filter, favorites-only, sort; then collapsible groups of tracks. */
     aside { border-right: 1px solid var(--hairline); overflow: auto; display: flex; flex-direction: column; }
     #browse { display: flex; gap: 4px; padding: 8px; flex: none; }
     #filter { flex: 1; min-width: 0; }
@@ -107,7 +108,7 @@
     }
     #list button.group:hover, #all:hover { color: var(--text); }
     #list button.group .count, #all .count { margin-left: auto; color: var(--text-faint); letter-spacing: 0; }
-    /* The row that collapses or expands every section: same layout as a section header, without the fill. */
+    /* The row that collapses or expands every group: same layout as a group header, without the fill. */
     #all { flex: none; border: 0; border-top: 1px solid var(--hairline); background: none; cursor: pointer; }
     #all:disabled { opacity: .35; cursor: default; }
     #all[hidden] { display: none; }
@@ -120,6 +121,9 @@
     #list li.current button.track { box-shadow: inset 2px 0 0 var(--text); }
     #list li.playing button.track > div:first-child::before { content: "▶ "; color: var(--signal); font-size: 0.7em; vertical-align: 0.15em; }
     #list .when { color: var(--text-faint); font-size: 0.72rem; }
+    /* What was read from the code: tempo, key, layers or length. */
+    #list .facts { color: var(--text-muted); font-size: 0.72rem; }
+    #list .facts:empty { display: none; }
     /* Star: outline until it is a favorite, then filled in the accent. */
     button.star { flex: none; width: 30px; padding: 0; display: grid; place-items: center; }
     button.star svg { width: 12px; height: 12px; fill: none; stroke: var(--text-faint); stroke-width: 1; }
@@ -155,6 +159,38 @@
     #update svg { width: 11px; height: 11px; fill: currentColor; }
     #update:hover { background: var(--text); }
 
+    /* Now playing view: appears under the editor while a track built from saved beats
+       is sounding. Top row: the sections of its arrange(...), the current one filling up.
+       Below: the code of each beat it uses, with the parts sounding right now outlined,
+       the same way the editor outlines them when a beat is played by itself. */
+    #viz { flex: none; max-height: 46vh; overflow: auto; border-top: 1px solid var(--hairline-strong); background: var(--ground); }
+    #viz[hidden] { display: none; }
+    #sections { display: flex; border-bottom: 1px solid var(--hairline); }
+    #sections:empty { display: none; }
+    .sect { flex: 1; min-width: 0; position: relative; padding: 6px 8px 8px; text-align: left; font: inherit; cursor: pointer; background: none; border: 0; border-radius: 0; border-right: 1px solid var(--hairline); color: var(--text-faint); }
+    .sect span { display: block; }
+    .sect:hover { color: var(--text); }
+    .sect:last-child { border-right: 0; }
+    .sect .what { font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .sect .len { font: 0.62rem var(--label); text-transform: uppercase; letter-spacing: 0.12em; }
+    .sect .fill { position: absolute; left: 0; bottom: 0; height: 2px; width: 0; background: var(--signal); }
+    .sect.on { color: var(--text); background: var(--ground-raised); }
+    .sect.on .len { color: var(--text-muted); }
+    #beats { display: flex; flex-wrap: wrap; }
+    .beatcard { flex: 1 1 420px; min-width: 0; border-right: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
+    .beatcard.idle { flex: 0 0 auto; }
+    .beatcard button {
+      display: block; width: 100%; text-align: left; padding: 6px 8px; cursor: pointer;
+      font: 0.66rem var(--label); text-transform: uppercase; letter-spacing: 0.18em;
+      color: var(--text); background: none; border: 0;
+    }
+    .beatcard button:hover { background: var(--ground-raised); }
+    .beatcard pre { margin: 0; padding: 0 8px 10px; overflow-x: auto; font: 0.72rem/1.5 var(--code); color: var(--text-muted); }
+    .beatcard pre span.lit { color: var(--text); outline: 1px solid var(--signal); }
+    /* A beat the track uses that is not part of the current section: name only, dimmed. */
+    .beatcard.idle button { color: var(--text-faint); }
+    .beatcard.idle pre { display: none; }
+
     /* The editor Strudel inserts: seat it on the ground colour. */
     .cm-editor, .cm-gutters { background: var(--ground) !important; }
     .cm-editor { padding: 8px 0; }
@@ -176,7 +212,7 @@
 
 <aside>
   <div id="browse">
-    <input id="filter" placeholder="Filter" aria-label="Filter by name or tag" title="Filter by name or tag" autocomplete="off">
+    <input id="filter" placeholder="Filter: slow, key:cm, -hats" aria-label="Filter" title="Filter by name or tag, or by what is in the code:&#10;slow, mid, fast · minor, major · kick, hats, clap, rim, noise, drumless · sine, sawtooth, piano ...&#10;bpm:70-90   bpm:<100   key:cm   layers:<5   len:>10 (minutes)&#10;Several words narrow it down; -word leaves pieces out (slow -kick)." autocomplete="off">
     <button class="star" id="favs" aria-label="Show favorites only" title="Show favorites only" aria-pressed="false"><svg viewBox="-1 -1 12 12" aria-hidden="true"><path d="M5 0l1.5 3.4 3.5.4-2.6 2.5.7 3.7L5 8.2 1.9 10l.7-3.7L0 3.8l3.5-.4z"/></svg></button>
     <select id="sort" aria-label="Sort by" title="Sort by">
       <option value="newest">Newest</option>
@@ -184,7 +220,7 @@
       <option value="tempo">Tempo</option>
     </select>
   </div>
-  <button class="group" id="all" aria-label="Collapse all sections" title="Collapse all sections"><span></span><span>All</span><span class="count"></span></button>
+  <button class="group" id="all" aria-label="Collapse all groups" title="Collapse all groups"><span></span><span>All</span><span class="count"></span></button>
   <div id="list"></div>
   <div id="empty" hidden></div>
 </aside>
@@ -200,6 +236,7 @@
   <span id="msg" role="status"></span>
 </form>
 <!-- Ctrl+Enter = play / re-evaluate, Ctrl+. = stop -->
+<div id="edwrap">
 <strudel-editor>
 <!--
 // First beat: change anything, then press Ctrl+Enter to hear it.
@@ -222,6 +259,8 @@ stack(
 )
 -->
 </strudel-editor>
+</div>
+<section id="viz" aria-label="Now playing" hidden><div id="sections"></div><div id="beats"></div></section>
 </main>
 
 <button id="update" hidden title="The page has been updated. Click to reload."><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1a4 4 0 1 0 3.9 5H7.8A3 3 0 1 1 5 2c.8 0 1.5.3 2 .8L5.5 4.5H9.5V.5L7.8 2.2A4 4 0 0 0 5 1z"/></svg>Updated · click to reload</button>
@@ -292,7 +331,7 @@ stack(
   // playing track is whichever one was in the editor at that moment.
   // It is recorded where the code is run (see repl.evaluate below) and cleared on stop.
   el.addEventListener('update', (e) => {
-    if (!e.detail.started) playing = null;
+    if (!e.detail.started) { playing = null; showViz(null); }
     $('now').textContent = playing?.name ?? '';
     render();
   });
@@ -318,8 +357,8 @@ stack(
   };
   el.addEventListener('update', showDirty); // fires as you type
 
-  // ---- Organizing: sections, favorites, sort, rename, delete -------------------
-  // Sections come from the tags. Anything tagged "track" goes under Tracks. Every
+  // ---- Organizing: groups, favorites, sort, rename, delete -------------------
+  // Groups come from the tags. Anything tagged "track" goes under Tracks. Every
   // other item goes under its most specific style tag: the tag that the fewest
   // other beats share, as long as at least one does. Tempo tags (128bpm) and the
   // beat/track tags themselves are not styles.
@@ -331,11 +370,46 @@ stack(
   const store = (key, value) => { try { if (value !== undefined) localStorage[key] = JSON.stringify(value); return JSON.parse(localStorage[key] ?? 'null'); } catch { return null; } };
   const collapsed = new Set(store('collapsed') ?? []);
   let favsOnly = false;
-  let sectionNames = []; // the sections currently listed
+  let groupNames = []; // the groups currently listed
   let renaming = null; // slug of the track whose name is being edited in the sidebar
   $('sort').value = store('sort') ?? 'newest';
 
-  const tempo = (t) => Number(t.tags.map((tag) => /^(\d+)bpm$/.exec(tag)?.[1]).find(Boolean) ?? Infinity);
+  // Tempo comes from the code (see facts.js); an old 128bpm tag is only a fallback.
+  const tempo = (t) => Number(t.facts?.bpm ?? t.tags.map((tag) => /^(\d+)bpm$/.exec(tag)?.[1]).find(Boolean) ?? Infinity);
+
+  // ---- Filter: words typed in the filter box ---------------------------------------
+  // Every word must match (slow minor), and -word must not (slow -kick). A word matches
+  // a piece if it is part of its name or a tag, or starts one of the words read from its
+  // code (slow, drumless, sawtooth ...). field:value asks about one fact:
+  //   bpm:96  bpm:70-90  bpm:<100  bpm:>=120     layers:<5     len:>10 (minutes)
+  //   key:cm  key:c (major or minor)  key:f#m  key:ebmaj
+  const pitch = (name) => { const m = /^([a-g])([#sb]?)$/.exec(name.toLowerCase()); return m ? ({ c: 0, d: 2, e: 4, f: 5, g: 7, a: 9, b: 11 }[m[1]] + (m[2] === 'b' ? 11 : m[2] ? 1 : 0)) % 12 : null; };
+  function numberMatch(x, v) {
+    if (x == null) return false;
+    let m;
+    if ((m = /^(\d+(?:\.\d+)?)-(\d+(?:\.\d+)?)$/.exec(v))) return x >= +m[1] && x <= +m[2];
+    if ((m = /^(<=|>=|<|>|=)?(\d+(?:\.\d+)?)$/.exec(v))) return { '<': x < +m[2], '>': x > +m[2], '<=': x <= +m[2], '>=': x >= +m[2] }[m[1]] ?? x === +m[2];
+    return false;
+  }
+  function keyMatch(key, v) {
+    const m = /^([a-g][#sb]?)(m|min|minor|maj|major)?$/.exec(v);
+    if (!m || !key) return false;
+    return pitch(key.tonic) === pitch(m[1]) && (!m[2] || key.mode === (m[2].startsWith('maj') ? 'major' : 'minor'));
+  }
+  function wordMatch(t, word) {
+    const not = word.length > 1 && word[0] === '-';
+    if (not) word = word.slice(1);
+    const f = t.facts ?? {}, [, field, value] = /^(bpm|key|layers|len):(.+)$/.exec(word) ?? [];
+    const hit = field === 'bpm' ? numberMatch(f.bpm, value)
+      : field === 'layers' ? numberMatch(f.layers, value)
+      : field === 'len' ? numberMatch(f.seconds == null ? null : f.seconds / 60, value)
+      : field === 'key' ? keyMatch(f.key, value)
+      : t.name.toLowerCase().includes(word) || t.tags.some((tag) => tag.includes(word)) || (f.words ?? []).some((w) => w.startsWith(word));
+    return not ? !hit : hit;
+  }
+  const length = (sec) => sec < 90 ? sec + ' s' : sec < 5400 ? Math.round(sec / 60) + ' min' : Math.round(sec / 360) / 10 + ' h';
+  // One line of facts for the list: "96 BPM · C minor · 6 layers", or a track's length in place of layers.
+  const factLine = (f) => !f ? '' : [f.bpm && f.bpm + ' BPM', f.key && f.key.tonic + (f.key.mode ? ' ' + f.key.mode : ''), f.layers && f.layers + ' layers', f.seconds && length(f.seconds)].filter(Boolean).join(' · ');
   const sorters = {
     newest: (a, b) => b.versions[0].localeCompare(a.versions[0]),
     name: (a, b) => a.name.localeCompare(b.name),
@@ -343,7 +417,7 @@ stack(
   };
   const isTrack = (t) => t.tags.includes('track');
   const styleTags = (t) => t.tags.filter((tag) => tag !== 'beat' && tag !== 'track' && !/^\d+bpm$/.test(tag));
-  function sectionOf() { // returns a function giving each item's section name
+  function groupOf() { // returns a function giving each item's group name
     const count = {};
     for (const t of tracks) if (!isTrack(t)) for (const tag of styleTags(t)) count[tag] = (count[tag] || 0) + 1;
     return (t) => isTrack(t) ? 'tracks'
@@ -358,9 +432,10 @@ stack(
     row.className = 'row';
     const b = document.createElement('button');
     b.className = 'track';
-    b.innerHTML = '<div></div><div class="when"></div>';
+    b.innerHTML = '<div></div><div class="facts"></div><div class="when"></div>';
     b.children[0].textContent = t.name;
-    b.children[1].textContent = when(t.versions[0]) + (t.versions.length > 1 ? ' · ' + t.versions.length + ' versions' : '');
+    b.children[1].textContent = factLine(t.facts);
+    b.children[2].textContent = when(t.versions[0]) + (t.versions.length > 1 ? ' · ' + t.versions.length + ' versions' : '');
     b.onclick = () => load(t, t.versions[0]);
     const star = document.createElement('button');
     star.className = 'star'; star.innerHTML = ICON.star;
@@ -425,16 +500,17 @@ stack(
     if (renaming && document.activeElement?.id === 'rename') return; // do not rebuild the list under a name being typed
     const q = $('filter').value.trim().toLowerCase();
     const searching = !!q || favsOnly;
-    const shown = tracks.filter((t) => (!favsOnly || t.favorite) && (!q || t.name.toLowerCase().includes(q) || t.tags.some((tag) => tag.includes(q))));
-    const section = sectionOf();
+    const words = q.split(/\s+/).filter(Boolean);
+    const shown = tracks.filter((t) => (!favsOnly || t.favorite) && words.every((w) => wordMatch(t, w)));
+    const group = groupOf();
     const groups = new Map();
-    for (const t of shown) { const k = section(t); groups.set(k, [...(groups.get(k) ?? []), t]); }
+    for (const t of shown) { const k = group(t); groups.set(k, [...(groups.get(k) ?? []), t]); }
     // Tracks first, then the styles by name, then anything left over.
     const rank = (k) => k === 'tracks' ? 0 : k === 'other' ? 2 : 1;
     const names = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
     $('list').replaceChildren(...names.map((k) => {
-      const items = groups.get(k).sort((a, b) => b.favorite - a.favorite || sorters[$('sort').value](a, b)); // favorites lead each section
-      const open = searching || !collapsed.has(k); // a filter opens every section so matches are never hidden
+      const items = groups.get(k).sort((a, b) => b.favorite - a.favorite || sorters[$('sort').value](a, b)); // favorites lead each group
+      const open = searching || !collapsed.has(k); // a filter opens every group so matches are never hidden
       const sec = document.createElement('section');
       const head = document.createElement('button');
       head.className = 'group' + (!open && items.some((t) => t.slug === playing?.slug) ? ' playing' : '');
@@ -449,13 +525,13 @@ stack(
       return sec;
     }));
     $('favs').setAttribute('aria-pressed', String(favsOnly));
-    // One button for every section: collapses them all, or expands them all if none is open.
-    sectionNames = names;
+    // One button for every group: collapses them all, or expands them all if none is open.
+    groupNames = names;
     const anyOpen = names.some((k) => !collapsed.has(k));
     $('all').children[0].textContent = anyOpen ? '−' : '+';
     $('all').children[2].textContent = shown.length;
     $('all').hidden = !tracks.length;
-    $('all').title = anyOpen ? 'Collapse all sections' : 'Expand all sections';
+    $('all').title = anyOpen ? 'Collapse all groups' : 'Expand all groups';
     $('all').setAttribute('aria-label', $('all').title);
     $('all').disabled = searching; // a filter already opens everything
     $('empty').hidden = shown.length > 0;
@@ -494,8 +570,8 @@ stack(
     } catch (err) { say(err.message, true); }
   }
   $('all').onclick = () => {
-    const anyOpen = sectionNames.some((k) => !collapsed.has(k));
-    for (const k of sectionNames) anyOpen ? collapsed.add(k) : collapsed.delete(k);
+    const anyOpen = groupNames.some((k) => !collapsed.has(k));
+    for (const k of groupNames) anyOpen ? collapsed.add(k) : collapsed.delete(k);
     store('collapsed', [...collapsed]); render();
   };
   $('favs').onclick = () => { favsOnly = !favsOnly; render(); };
@@ -552,6 +628,7 @@ stack(
   // The track's setcpm sets the tempo; a beat's own setcpm is ignored when mixed in.
   const slugify = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const beats = new Map(); // slug -> pattern, rebuilt on every run so saved edits are picked up
+  const beatInfo = new Map(); // slug -> { slug, name, src, locs }: each loaded beat's code, for the now playing view
   globalThis.beat = (name) => {
     // Strudel turns "double-quoted" text into a pattern, so a name written that way
     // arrives as a pattern of its words; read the words back out of it.
@@ -586,6 +663,11 @@ stack(
         let pat;
         try { pat = await run(src, false); } finally { globalThis.stack = realStack; }
         if (!pat) throw new Error(`"${name}" has an error: ${repl.state.evalError?.message ?? 'unknown'}`);
+        // Strudel notes where in the code each "..." step was written (that is how the editor
+        // outlines what is sounding). For a beat, those positions refer to the beat's own code,
+        // so they are moved aside under the beat's name for the now playing view to use.
+        beatInfo.set(slug, { slug, name: t.name, src, locs: (repl.state.miniLocations ?? []).map((l) => [...l]) });
+        pat = pat.withContext((c) => (c.beat ? c : { ...c, beat: slug, beatLocs: c.locations ?? [], locations: [] }));
         beats.set(slug, pat);
       }
     }
@@ -596,15 +678,25 @@ stack(
         // (Strudel's editor expects some pattern to be set, so one is kept if there was none.)
         sched.setPattern = async (p) => { sched.pattern ??= p; }; sched.setCps = () => {};
         try {
-          beats.clear();
+          beats.clear(); beatInfo.clear();
           await refresh();
           await loadBeats(code, current ? [current.slug] : []);
         } catch (err) { say(err.message, true); return; }
         finally { sched.setPattern = setPattern; sched.setCps = setCps; }
       }
       const identity = { slug: current?.slug ?? null, name: $('name').value.trim() || 'Untitled' };
-      const pat = await run(code, ...rest);
-      if (pat && rest[0] !== false) { playing = identity; $('now').textContent = identity.name; render(); } // it ran, so it is what is sounding
+      if (!/\bbeat\(/.test(code)) beatInfo.clear();
+      // While the track itself runs, note the sections handed to arrange(...) for the now playing view.
+      // (If arrange is used more than once, the outermost call is the last one made.)
+      let sections = null;
+      const realArrange = globalThis.arrange;
+      globalThis.arrange = (...s) => { sections = s; return realArrange(...s); };
+      let pat;
+      try { pat = await run(code, ...rest); } finally { globalThis.arrange = realArrange; }
+      if (pat && rest[0] !== false) { // it ran, so it is what is sounding
+        playing = identity; $('now').textContent = identity.name; render();
+        showViz(sections);
+      }
       return pat;
     };
     // Run code silently to see whether it works: nothing playing is replaced.
@@ -613,12 +705,113 @@ stack(
       const sched = repl.scheduler, { setPattern, setCps } = sched;
       sched.setPattern = async (p) => { sched.pattern ??= p; }; sched.setCps = () => {};
       try {
-        if (/\bbeat\(/.test(code)) { beats.clear(); await refresh(); await loadBeats(code, []); }
+        const keep = new Map(beatInfo); // a silent test must not disturb the now playing view
+        try {
+          if (/\bbeat\(/.test(code)) { beats.clear(); await refresh(); await loadBeats(code, []); }
+        } finally { beatInfo.clear(); for (const [k, v] of keep) beatInfo.set(k, v); }
         return (await run(code, false)) ? null : (repl.state.evalError?.message ?? 'unknown error');
       } catch (err) { return err.message; }
       finally { sched.setPattern = setPattern; sched.setCps = setCps; }
     };
   }
+
+  // ---- Now playing view: what a track made of beats is doing right now -------------
+  // showViz(sections) builds it when a track starts (sections: what was handed to arrange,
+  // or null); showViz(null) with nothing loaded hides it. drawViz then runs every
+  // frame: it asks the playing pattern which events are sounding at this instant and
+  // outlines the places in each beat's code that they came from.
+  let viz = null; // { sections: [{ el, fill, len, start, bars, slugs }], total, cards: Map(slug -> { el, spans, lit }) }
+  const clock = (sec) => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = String(sec % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`; };
+  function showViz(sections) {
+    const valid = Array.isArray(sections) && sections.length > 1 && sections.every((s) => Array.isArray(s) && typeof s[0] === 'number' && s[0] > 0 && s[1] instanceof Pattern);
+    if (!playing || (!beatInfo.size && !valid)) { viz = null; $('viz').hidden = true; return; }
+    viz = { sections: [], total: 0, cards: new Map(), base: ed().repl.scheduler.pattern, offset: 0 };
+    if (valid) for (const [bars, pat] of sections) {
+      // Which beats sound in this section: look at the events of its first few bars.
+      const slugs = new Set();
+      try { for (const h of pat.queryArc(0, Math.min(bars, 8))) if (h.context.beat) slugs.add(h.context.beat); } catch {}
+      const el = document.createElement('button');
+      el.className = 'sect';
+      el.innerHTML = '<span class="what"></span><span class="len"></span><span class="fill"></span>';
+      el.children[0].textContent = [...slugs].map((s) => beatInfo.get(s)?.name ?? s).join(' + ') || 'Section ' + (viz.sections.length + 1);
+      el.title = 'Jump to ' + el.children[0].textContent + ' (' + bars + ' bars)';
+      const sect = { el, len: el.children[1], fill: el.children[2], start: viz.total, bars, slugs };
+      el.onclick = () => jumpTo(sect);
+      viz.sections.push(sect);
+      viz.total += bars;
+    }
+    for (const b of beatInfo.values()) {
+      const el = document.createElement('div');
+      el.className = 'beatcard idle';
+      const head = document.createElement('button');
+      head.textContent = b.name; head.title = 'Open ' + b.name + ' in the editor';
+      head.onclick = () => { const t = tracks.find((x) => x.slug === b.slug); if (t) load(t, t.versions[0]); };
+      // The beat's code, with each "..." step in its own span so it can be outlined.
+      const pre = document.createElement('pre'), spans = new Map();
+      let pos = 0;
+      for (const [a, z] of [...b.locs].sort((x, y) => x[0] - y[0])) {
+        if (a < pos) continue;
+        const sp = document.createElement('span');
+        sp.textContent = b.src.slice(a, z);
+        pre.append(b.src.slice(pos, a), sp);
+        spans.set(a + ':' + z, sp); pos = z;
+      }
+      pre.append(b.src.slice(pos));
+      el.append(head, pre);
+      viz.cards.set(b.slug, { el, spans, lit: new Set(), seen: 0 });
+    }
+    $('sections').replaceChildren(...viz.sections.map((s) => s.el));
+    $('beats').replaceChildren(...[...viz.cards.values()].map((c) => c.el));
+    $('viz').hidden = false;
+  }
+  // Jump to the start of a section. Strudel's clock cannot be moved, so the track is
+  // shifted against it instead: what plays from now on is the track as it would sound
+  // that many bars earlier or later. Pressing Stop, or running the code again, undoes it.
+  function jumpTo(sect) {
+    const sched = ed()?.repl.scheduler;
+    if (!viz || !sched?.started) return;
+    viz.offset = sect.start - sched.now();
+    sched.setPattern(viz.base.early(viz.offset));
+  }
+  function drawViz() {
+    requestAnimationFrame(drawViz);
+    const sched = ed()?.repl.scheduler;
+    if (!viz || document.hidden || !sched?.started || !sched.pattern) return;
+    const t = sched.now(); // position in bars since Play
+    let haps = [];
+    try { haps = sched.pattern.queryArc(t, t); } catch {}
+    const lit = new Map(); // slug -> the code positions sounding now
+    for (const h of haps) {
+      const c = h.context;
+      if (!c.beat || (h.whole && !(h.whole.begin <= t && h.whole.end > t))) continue;
+      if (!lit.has(c.beat)) lit.set(c.beat, new Set());
+      for (const l of c.beatLocs ?? []) lit.get(c.beat).add(l.start + ':' + l.end);
+    }
+    // The current section, and how far through it the track is.
+    let section = null;
+    if (viz.total) {
+      const pos = (((t + viz.offset) % viz.total) + viz.total) % viz.total;
+      section = viz.sections.findLast((s) => s.start <= pos) ?? viz.sections[0];
+      for (const s of viz.sections) {
+        s.el.classList.toggle('on', s === section);
+        const secs = s.bars / sched.cps;
+        const text = s === section ? clock((pos - s.start) / sched.cps) + ' / ' + clock(secs) : clock(secs);
+        if (s.len.textContent !== text) s.len.textContent = text;
+        s.fill.style.width = s === section ? ((pos - s.start) / s.bars * 100).toFixed(2) + '%' : '0';
+      }
+    }
+    const nowMs = performance.now();
+    for (const [slug, card] of viz.cards) {
+      const on = lit.get(slug) ?? new Set();
+      for (const id of card.lit) if (!on.has(id)) card.spans.get(id)?.classList.remove('lit');
+      for (const id of on) if (!card.lit.has(id)) card.spans.get(id)?.classList.add('lit');
+      card.lit = on;
+      if (on.size) card.seen = nowMs;
+      // Open the beats that belong to the current section; with no sections, the ones heard in the last few seconds.
+      card.el.classList.toggle('idle', section?.slugs.size ? !section.slugs.has(slug) : nowMs - card.seen > 4000);
+    }
+  }
+  requestAnimationFrame(drawViz);
 
   // ---- Remix: ask Claude (through server.js) for a variant of what is in the editor ----
   // The result is run silently first; if it fails, it goes back once with the error.

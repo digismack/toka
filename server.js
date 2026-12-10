@@ -7,7 +7,9 @@
 //   tracks/<slug>/meta.json                 {"name": "...", "tags": ["..."], "favorite": false}
 //   tracks/<slug>/<timestamp>.js            one file per saved version
 //   tracks/.trash/<slug>-<timestamp>/       deleted tracks, kept so they can be put back by hand
+// Nothing derived is stored: each track's facts (tempo, key, ...) are read from its code on every request.
 const http = require('http');
+const { facts } = require('./facts');
 const fs = require('fs');
 const path = require('path');
 
@@ -20,18 +22,29 @@ const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const slugify = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
 const cleanTags = (tags) => [...new Set((Array.isArray(tags) ? tags : []).map((t) => slugify(t)).filter(Boolean))].slice(0, 20);
 
+function latestSource(slug) {
+  const dir = path.join(TRACKS, slug);
+  try {
+    const v = fs.readdirSync(dir).filter((f) => VERSION_RE.test(f.slice(0, -3)) && f.endsWith('.js')).sort().pop();
+    return v ? fs.readFileSync(path.join(dir, v), 'utf8') : null;
+  } catch { return null; }
+}
+
 function readTrack(slug) {
   const dir = path.join(TRACKS, slug);
   let meta;
   try { meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')); } catch { return null; }
   const versions = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).filter((v) => VERSION_RE.test(v)).sort().reverse();
   // uses: the other tracks this one pulls in with beat('...'), read from its latest version
-  let uses = [];
+  let uses = [], source = '';
   if (versions[0]) {
-    const code = fs.readFileSync(path.join(dir, versions[0] + '.js'), 'utf8').replace(/\/\/.*$/gm, '');
-    uses = [...new Set([...code.matchAll(/\bbeat\(\s*(["'`])(.+?)\1\s*\)/g)].map((m) => slugify(m[2])))];
+    source = fs.readFileSync(path.join(dir, versions[0] + '.js'), 'utf8');
+    uses = [...new Set([...source.replace(/\/\/.*$/gm, '').matchAll(/\bbeat\(\s*(["'`])(.+?)\1\s*\)/g)].map((m) => slugify(m[2])))];
   }
-  return { slug, name: meta.name || slug, tags: cleanTags(meta.tags), favorite: !!meta.favorite, versions, uses }; // versions: newest first
+  // facts: tempo, key, layers, sounds and so on, read from the code (see facts.js).
+  // A track's facts include the notes and sounds of the beats it uses.
+  const usedSources = uses.map((u) => latestSource(u)).filter(Boolean);
+  return { slug, name: meta.name || slug, tags: cleanTags(meta.tags), favorite: !!meta.favorite, versions, uses, facts: facts(source, usedSources) }; // versions: newest first
 }
 
 function listTracks() {

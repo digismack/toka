@@ -2,7 +2,7 @@
 
 *Papiamentu: to play. Music written as code, and a sketchpad to write it in. Personal.*
 
-Sister project to pinta (to paint). toka is where the sound lives: house, acid and
+Sister project to pinta (to paint). toka is where the sound lives: house, acid, downtempo and
 sleep music written in [Strudel](https://strudel.cc), the JavaScript live-coding
 language, with a small local app for writing, saving and remixing it. Live visuals
 and projection are where it is headed next.
@@ -10,6 +10,7 @@ and projection are where it is headed next.
 ```
 index.html         the sketchpad: Strudel editor, track list, transport
 server.js          local server: serves the page, stores tracks as plain files
+facts.js           reads tempo, key, layers and sounds out of a piece's code
 tracks/<slug>/     one folder per piece: meta.json plus one .js file per saved version
 ```
 
@@ -31,14 +32,23 @@ the web, so it needs a network connection.
   stay on disk and can be reopened.
 - **Tags and favorites** sort the list. Tags are free text; the ones here mark kind
   (`beat`, `track`), style and tempo.
+- **Filter** understands more than names and tags. Tempo, key, layers and sounds are
+  read from each piece's code, so `slow`, `drumless`, `minor`, `key:cm`, `bpm:70-90`
+  and `layers:<5` all work, several words narrow the list, and `-hats` leaves pieces out.
 - **Delete** moves a track's folder to `tracks/.trash/` instead of erasing it.
 - **`beat('Name')`** pulls another saved piece into the current one by name, so short
   loops can be chained into longer tracks. `tracks/descent/` shows the pattern: five
   sleep beats arranged into one night-long piece.
+- **Now playing** appears under the editor while a track built from beats is sounding:
+  the sections of its `arrange(...)` with the current one filling up, and the code of each
+  beat in use with the parts sounding right now outlined. Click a section to jump to it.
 - **Remix** asks Claude to write a variation of the open piece as a new unsaved track.
   It is optional and needs Claude API credentials: set `ANTHROPIC_API_KEY` in the
   shell that starts the server. Usage is billed to that account. Everything else
   works without it.
+
+The words used here (beat, track, layer, section, step) are pinned down in
+[GLOSSARY.md](GLOSSARY.md).
 
 ## The music
 
