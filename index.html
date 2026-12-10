@@ -86,6 +86,7 @@
     body[data-dirty="true"] #save { color: var(--signal); border-color: var(--signal); }
     body[data-dirty="true"] #save:hover { background: var(--signal); color: var(--ground); }
     #direction { width: 190px; margin-left: 8px; }
+    #words { flex: 0 1 260px; min-width: 120px; margin-left: 8px; }
     button.icon:disabled { opacity: .4; cursor: default; }
     body[data-remixing] #remix { color: var(--signal); border-color: var(--signal); opacity: 1; }
     #msg { font-size: 0.78rem; color: var(--text-muted); }
@@ -233,6 +234,8 @@
   <button class="icon" id="new" type="button" aria-label="New track" title="New track"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M4 0h2v4h4v2H6v4H4V6H0V4h4z"/></svg></button>
   <input id="direction" placeholder="Remix direction (optional)" aria-label="Remix direction, optional" title="Optional: how the remix should differ, e.g. slower and emptier" autocomplete="off">
   <button class="icon" id="remix" type="button" aria-label="Remix" title="Remix: have Claude write a variant of this as a new unsaved track"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 2h2.5L6 7h1.5V5.5L10 7.75 7.5 10V8.5H5.5L2 3.5H0zM0 7h2l1-1.4.9 1.3L2.5 8.5H0zM5.1 3.1L5.5 2.5h2V1L10 3.25 7.5 5.5V4H6z"/></svg></button>
+  <input id="words" placeholder="Words to make a beat from" aria-label="Words to make a beat from" title="Type a phrase or a line of lyrics, then press Enter.&#10;Each syllable becomes a note: stressed syllables land on the beat and sit higher.&#10;A comma is a short rest; ? ends high; a word in CAPITALS is emphasised.&#10;Press Enter again for another take." autocomplete="off">
+  <button class="icon" id="fromwords" type="button" aria-label="Make a beat from the words" title="Make a beat from the words (again for another take)"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0h10v7H4L1 10V7H0z"/></svg></button>
   <span id="msg" role="status"></span>
 </form>
 <!-- Ctrl+Enter = play / re-evaluate, Ctrl+. = stop -->
@@ -265,6 +268,7 @@ stack(
 
 <button id="update" hidden title="The page has been updated. Click to reload."><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1a4 4 0 1 0 3.9 5H7.8A3 3 0 1 1 5 2c.8 0 1.5.3 2 .8L5.5 4.5H9.5V.5L7.8 2.2A4 4 0 0 0 5 1z"/></svg>Updated · click to reload</button>
 
+<script src="/words.js"></script>
 <script>
   // The <strudel-editor> element exposes its editor once the library has set it up.
   const el = document.querySelector('strudel-editor');
@@ -840,6 +844,36 @@ stack(
     } catch (err) { say(err.message, true); }
     finally { $('remix').disabled = false; delete document.body.dataset.remixing; }
   };
+  // ---- Words: make a beat from a typed phrase (words.js; nothing leaves this machine) ----
+  // Each syllable becomes a note of the lead. The beat lands in the editor as a new
+  // unsaved piece. Asking again with the same words writes another take of it.
+  {
+    let last = null; // { text, take, code } of the beat written last
+    const make = async () => {
+      const text = $('words').value.trim();
+      if (!text) { $('words').focus(); return say('Type some words first.'); }
+      const untouched = last && ed().code === last.code; // the last take is still in the editor as written
+      if (!untouched && document.body.dataset.dirty === 'true' && !confirm('Discard unsaved changes?')) return;
+      try {
+        const out = wordsToBeat(text, { take: last?.text === text ? last.take + 1 : 0 });
+        const error = await tryCode(out.code);
+        // Keep the name across takes; a first take avoids the names of saved pieces.
+        let name = last?.text === text ? last.name : out.name;
+        if (last?.text !== text) for (let n = 2; tracks.some((t) => t.slug === slugify(name)); n++) name = out.name + ' ' + n;
+        ed().setCode(out.code);
+        $('name').value = name;
+        $('tags').value = out.tags.join(', ');
+        last = { text, take: out.take, code: out.code, name };
+        current = null; showDirty(); render();
+        if (error) say('The beat has an error: ' + error, true);
+        else say(`Take ${out.take + 1} · ${out.bpm} BPM · ${out.key}. Enter again for another take.`, false, true);
+      } catch (err) { say(err.message, true); }
+    };
+    $('fromwords').onclick = make;
+    // Enter in the words box makes the beat (in the other boxes of this bar it saves).
+    $('words').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); make(); } });
+  }
+
   // Show Strudel's own code errors too; otherwise they only reach the browser console.
   el.addEventListener('update', (e) => {
     if (e.detail.evalError) say(e.detail.evalError.message, true);

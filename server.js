@@ -173,12 +173,16 @@ http.createServer((req, res) => {
     if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
       return send(res, 200, fs.readFileSync(path.join(ROOT, 'index.html')), 'text/html');
     }
+    // words.js: the page's words-to-beat generator (the only other file the page loads from here)
+    if (req.method === 'GET' && url.pathname === '/words.js') {
+      return send(res, 200, fs.readFileSync(path.join(ROOT, 'words.js')), 'text/javascript');
+    }
     if (req.method === 'GET' && url.pathname === '/api/tracks') return send(res, 200, listTracks());
     // GET /api/version: the page polls this to notice a changed index.html (offer a reload)
     // or changed tracks (refresh the list). Both values only mean something when compared.
     if (req.method === 'GET' && url.pathname === '/api/version') {
       const tracks = require('crypto').createHash('sha1').update(JSON.stringify(listTracks())).digest('hex');
-      return send(res, 200, { ui: fs.statSync(path.join(ROOT, 'index.html')).mtimeMs, tracks });
+      return send(res, 200, { ui: Math.max(...['index.html', 'words.js'].map((f) => fs.statSync(path.join(ROOT, f)).mtimeMs)), tracks });
     }
     // GET /api/tracks/<slug>/<version> returns that version's code
     if (req.method === 'GET' && parts.length === 4 && parts[0] === 'api' && parts[1] === 'tracks') {

@@ -11,6 +11,7 @@ and projection are where it is headed next.
 index.html         the sketchpad: Strudel editor, track list, transport
 server.js          local server: serves the page, stores tracks as plain files
 facts.js           reads tempo, key, layers and sounds out of a piece's code
+words.js           writes a beat from a typed phrase: syllables become notes
 tracks/<slug>/     one folder per piece: meta.json plus one .js file per saved version
 ```
 
@@ -42,6 +43,14 @@ the web, so it needs a network connection.
 - **Now playing** appears under the editor while a track built from beats is sounding:
   the sections of its `arrange(...)` with the current one filling up, and the code of each
   beat in use with the parts sounding right now outlined. Click a section to jump to it.
+- **Words** makes a beat from a phrase or a line of lyrics. Type it in the words box
+  and press Enter. Each syllable becomes one note of the lead: stressed syllables land
+  on the beat and sit higher, the tune drifts down across a sentence the way a voice
+  does, a comma is a short rest, a question mark ends high, and a word in CAPITALS is
+  emphasised. A rimshot taps every syllable, the bass plays on the stressed ones, and
+  the syllables are written above their notes in the code. Enter again writes another
+  take: a different feel, tempo and key. It is all worked out by rule in `words.js`,
+  on this machine; the reading of English is approximate.
 - **Remix** asks Claude to write a variation of the open piece as a new unsaved track.
   It is optional and needs Claude API credentials: set `ANTHROPIC_API_KEY` in the
   shell that starts the server. Usage is billed to that account. Everything else

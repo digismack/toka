@@ -58,4 +58,14 @@ get names. When two words could mean the same thing, this file says which one wi
 - **Tag**: a label on a piece. Tags mark kind (`beat`, `track`), style (`acid`,
   `sleep`, `downtempo`) and tempo (`96bpm`).
 - **Favorite**: a starred piece. Favorites lead their group.
+- **Words**: a beat written from a typed phrase by `words.js`, loaded as a new unsaved
+  piece and tagged `words`. Its lead has one note per syllable.
+- **Syllable**: one sounded part of a spoken word ("se-ven" has two). In a words beat,
+  each syllable is one note.
+- **Stress**: the syllable of a word, or the words of a sentence, said with more weight
+  ("SE-ven WEEKS and THREE DAYS"). Stressed syllables are written in capitals.
+- **Foot**: a stressed syllable and the unstressed ones after it. A foot takes one beat
+  of the bar. Borrowed from poetry.
+- **Take**: one of the beats the same words can give. Take 1 is the plain reading;
+  later takes change the feel, tempo, key and some of the notes.
 - **Remix**: a variation of the open piece written by Claude, loaded as a new unsaved piece.
