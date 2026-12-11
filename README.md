@@ -43,6 +43,18 @@ the web, so it needs a network connection.
 - **Now playing** appears under the editor while a track built from beats is sounding:
   the sections of its `arrange(...)` with the current one filling up, and the code of each
   beat in use with the parts sounding right now outlined. Click a section to jump to it.
+- **Export** renders the open piece to a WAV file in your downloads folder, without
+  playing it and much faster than real time. A track is exported for the whole of its
+  `arrange(...)`; a beat for about 16 bars. To choose, fill in the bars box: `32` is
+  the first 32 bars, `17-48` is bars 17 through 48. The last notes ring out for a few
+  seconds after the end. One file holds 30 minutes at most; export a longer track in
+  ranges. Playback stops while a piece is exported.
+- **Limiter**: the last thing the sound passes through, when playing and when
+  exporting. If the layers of a piece add up to more than the output can hold, it
+  turns the volume down for that moment instead of letting the sound clip. Quieter
+  sound passes through unchanged. After an export, the message says how far the
+  limiter had to turn the loudest peak down; more than a few dB means the piece is
+  mixed too loud and would sound better with its layer gains lowered.
 - **Words** makes a beat from a phrase or a line of lyrics. Type it in the words box
   and press Enter. Each syllable becomes one note of the lead: stressed syllables land
   on the beat and sit higher, the tune drifts down across a sentence the way a voice

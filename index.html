@@ -87,6 +87,8 @@
     body[data-dirty="true"] #save:hover { background: var(--signal); color: var(--ground); }
     #direction { width: 190px; margin-left: 8px; }
     #words { flex: 0 1 260px; min-width: 120px; margin-left: 8px; }
+    #bars { width: 64px; margin-left: 8px; }
+    body[data-exporting] #export { color: var(--signal); border-color: var(--signal); opacity: 1; }
     button.icon:disabled { opacity: .4; cursor: default; }
     body[data-remixing] #remix { color: var(--signal); border-color: var(--signal); opacity: 1; }
     #msg { font-size: 0.78rem; color: var(--text-muted); }
@@ -232,6 +234,8 @@
   <input id="tags" placeholder="tags, comma separated" aria-label="Tags, comma separated" autocomplete="off">
   <button class="icon" id="save" aria-label="Save" title="Save (Cmd+S)"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0h8l2 2v8H0zM2 1v3h5V1zM2 6v3h6V6z" fill-rule="evenodd"/></svg></button>
   <button class="icon" id="new" type="button" aria-label="New track" title="New track"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M4 0h2v4h4v2H6v4H4V6H0V4h4z"/></svg></button>
+  <input id="bars" placeholder="bars" aria-label="Bars to export, optional" title="Optional: which bars to export.&#10;Empty: a track's whole arrangement, or about 16 bars of a beat.&#10;32 exports the first 32 bars; 17-48 exports bars 17 through 48." autocomplete="off">
+  <button class="icon" id="export" type="button" aria-label="Export to a WAV file" title="Export: render this piece to a WAV file in your downloads folder"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M4 0h2v4h2.5L5 7.5 1.5 4H4zM0 8.5h10V10H0z"/></svg></button>
   <input id="direction" placeholder="Remix direction (optional)" aria-label="Remix direction, optional" title="Optional: how the remix should differ, e.g. slower and emptier" autocomplete="off">
   <button class="icon" id="remix" type="button" aria-label="Remix" title="Remix: have Claude write a variant of this as a new unsaved track"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 2h2.5L6 7h1.5V5.5L10 7.75 7.5 10V8.5H5.5L2 3.5H0zM0 7h2l1-1.4.9 1.3L2.5 8.5H0zM5.1 3.1L5.5 2.5h2V1L10 3.25 7.5 5.5V4H6z"/></svg></button>
   <input id="words" placeholder="Words to make a beat from" aria-label="Words to make a beat from" title="Type a phrase or a line of lyrics, then press Enter.&#10;Each syllable becomes a note: stressed syllables land on the beat and sit higher.&#10;A comma is a short rest; ? ends high; a word in CAPITALS is emphasised.&#10;Press Enter again for another take." autocomplete="off">
@@ -320,6 +324,89 @@ stack(
     showState();
   };
 
+  // ---- Limiter: keep the output from clipping --------------------------------------
+  // Everything Strudel plays is summed into one output. When the layers add up to more
+  // than the output can hold, the tops of the waves are cut off (clipping), which sounds
+  // harsh. The limiter sits last in the chain, for playing and for Export alike. It reads
+  // the sound a few thousandths of a second ahead, and when a peak is coming that would
+  // pass the ceiling it turns the volume down just enough, just in time, then lets it
+  // come back up. Sound that stays under the ceiling passes through unchanged.
+  const limiter = { low: 1, offlineAt: null }; // lowest volume it has had to use (1 = untouched); when it joined an export
+  {
+    const CEILING = 0.95, LOOKAHEAD = 0.005, RELEASE = 0.12; // ceiling: 1 is the most the output holds; times in seconds
+    // The part that does the work runs inside the audio engine, so it is written as text
+    // and handed over. Per sample: g is the volume this sample needs to fit under the
+    // ceiling; it drops at once and recovers slowly (release). The volume used is the
+    // lowest g of the last few milliseconds, averaged so that it moves smoothly, and it
+    // is applied to the sound from that long ago, so it is already down when a peak arrives.
+    const worklet = `registerProcessor('toka-limiter', class extends AudioWorkletProcessor {
+      constructor(o) {
+        super();
+        const p = o.processorOptions, n = this.n = Math.max(1, Math.round(p.lookahead * sampleRate));
+        this.ceiling = p.ceiling; this.rel = 1 - Math.exp(-1 / (p.release * sampleRate));
+        this.delay = []; this.at = 0; this.g = 1; this.low = 1;
+        this.qv = new Float32Array(n + 2); this.qt = new Float64Array(n + 2); this.qh = 0; this.qs = 0; this.t = 0; // lowest g in the window
+        this.box = new Float32Array(n).fill(1); this.sum = n; // its average
+      }
+      process(inputs, outputs) {
+        const input = inputs[0], out = outputs[0], n = this.n, C = n + 2, { qv, qt, box, ceiling } = this;
+        if (!input.length) return false;
+        while (this.delay.length < out.length) this.delay.push(new Float32Array(n));
+        let low = this.low;
+        for (let i = 0; i < out[0].length; i++) {
+          let peak = 0;
+          for (let c = 0; c < input.length; c++) { const v = Math.abs(input[c][i]); if (v > peak) peak = v; }
+          const need = peak > ceiling ? ceiling / peak : 1;
+          this.g = Math.min(need, this.g + (1 - this.g) * this.rel);
+          while (this.qs && qv[(this.qh + this.qs - 1) % C] >= this.g) this.qs--;
+          const back = (this.qh + this.qs) % C; qv[back] = this.g; qt[back] = this.t; this.qs++;
+          while (qt[this.qh] < this.t - n) { this.qh = (this.qh + 1) % C; this.qs--; }
+          const lowest = qv[this.qh];
+          this.sum += lowest - box[this.at]; box[this.at] = lowest;
+          const gain = Math.min(1, this.sum / n);
+          if (gain < low) low = gain;
+          for (let c = 0; c < out.length; c++) {
+            const d = this.delay[c];
+            out[c][i] = d[this.at] * gain;
+            d[this.at] = input[c] ? input[c][i] : 0;
+          }
+          this.at = (this.at + 1) % n; this.t++;
+        }
+        if (low < this.low) { this.low = low; this.port.postMessage(low); }
+        return false;
+      }
+    });`;
+    const url = URL.createObjectURL(new Blob([worklet], { type: 'text/javascript' }));
+    const loaded = new WeakMap(); // audio engine -> the limiter code has been handed to it
+    // Put a limiter between Strudel's output and the speakers (or the file being rendered).
+    const attach = (o) => {
+      const ctx = o.audioContext, gain = o.destinationGain;
+      if (!ctx?.audioWorklet || !gain) return;
+      if (!loaded.has(ctx)) loaded.set(ctx, ctx.audioWorklet.addModule(url));
+      loaded.get(ctx).then(() => {
+        if (o.destinationGain !== gain) return; // the output was rebuilt in the meantime
+        const n = ctx.destination.channelCount;
+        const node = new AudioWorkletNode(ctx, 'toka-limiter', {
+          numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [n], channelCount: n, channelCountMode: 'explicit', channelInterpretation: 'discrete',
+          processorOptions: { ceiling: CEILING, lookahead: LOOKAHEAD, release: RELEASE },
+        });
+        node.port.onmessage = (e) => { limiter.low = Math.min(limiter.low, e.data); };
+        gain.disconnect(); gain.connect(node).connect(ctx.destination);
+        o.limiter = node;
+        if (ctx instanceof OfflineAudioContext) limiter.offlineAt = ctx.currentTime;
+      }).catch((e) => console.warn('could not add the limiter', e));
+    };
+    // Strudel rebuilds its output on Stop and for every export, so the limiter is added
+    // wherever the output is built, and to the one that exists already.
+    try {
+      const out = globalThis.getSuperdoughAudioController().output, proto = Object.getPrototypeOf(out);
+      const { initializeAudio, disconnect } = proto;
+      proto.initializeAudio = function () { initializeAudio.call(this); attach(this); };
+      proto.disconnect = function () { this.limiter?.disconnect(); this.limiter = null; disconnect.call(this); };
+      attach(out);
+    } catch (e) { console.warn('could not add the limiter', e); }
+  }
+
   // ---- Tracks: save, browse, tag, version -------------------------------------
   // Tracks are files under tracks/, written by server.js. Each save of changed
   // code adds a version; older versions stay and can be loaded back.
@@ -327,7 +414,7 @@ stack(
   const starter = el.getAttribute('code');
   let tracks = [];
   let current = null; // { slug, version, code } of what was last loaded or saved
-  let tryCode; // set below, once the editor exists
+  let tryCode, patternOf; // set below, once the editor exists
   let playing = null; // { slug, name } of the track that is sounding
 
   // Work out which track is sounding. Strudel plays the code that was last run
@@ -676,6 +763,7 @@ stack(
       }
     }
     repl.evaluate = async (code, ...rest) => {
+      if (document.body.dataset.exporting) { say('Wait for the export to finish.', false, true); return; }
       if (/\bbeat\(/.test(code)) {
         // While the beats are evaluated, keep them from replacing what is playing or changing the tempo.
         const sched = repl.scheduler, { setPattern, setCps } = sched;
@@ -716,6 +804,22 @@ stack(
         return (await run(code, false)) ? null : (repl.state.evalError?.message ?? 'unknown error');
       } catch (err) { return err.message; }
       finally { sched.setPattern = setPattern; sched.setCps = setCps; }
+    };
+    // Run code silently and hand back what it makes, for Export: the pattern, its
+    // tempo in bars per second, and the sections given to arrange(...), if any.
+    patternOf = async (code) => {
+      const sched = repl.scheduler, { setPattern, setCps } = sched;
+      let cps = null, sections = null;
+      sched.setPattern = async (p) => { sched.pattern ??= p; }; sched.setCps = (c) => { cps = c; };
+      const realArrange = globalThis.arrange;
+      try {
+        if (/\bbeat\(/.test(code)) { beats.clear(); beatInfo.clear(); await refresh(); await loadBeats(code, current ? [current.slug] : []); }
+        cps = null; // a beat's own setcpm does not count, the same as when playing
+        globalThis.arrange = (...s) => { sections = s; return realArrange(...s); };
+        const pat = await run(code, false);
+        if (!pat) throw new Error(repl.state.evalError?.message ?? 'unknown error');
+        return { pat, cps: cps ?? 0.5, sections };
+      } finally { globalThis.arrange = realArrange; sched.setPattern = setPattern; sched.setCps = setCps; }
     };
   }
 
@@ -872,6 +976,63 @@ stack(
     $('fromwords').onclick = make;
     // Enter in the words box makes the beat (in the other boxes of this bar it saves).
     $('words').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); make(); } });
+  }
+
+  // ---- Export: render the piece in the editor to a WAV file ---------------------------
+  // Strudel renders the sound without playing it, faster than real time, and the browser
+  // saves the file to the downloads folder. Which bars: the bars box if it is filled in;
+  // otherwise all the sections of a track, or about 16 bars of a beat (a whole number
+  // of its loops). The last notes are left to ring out for a few seconds after the end.
+  {
+    const MAX_MIN = 30; // one file is built in memory, so its length has a limit
+    // How many bars a beat takes to come round again: the shortest of 1, 2, 4 ... 32 bars
+    // after which the same notes repeat. A beat with chance in it never repeats exactly.
+    const loopBars = (pat) => {
+      const sig = (a, b) => pat.queryArc(a, b).filter((h) => h.hasOnset()).map((h) => (h.whole.begin - a).toFixed(4) + JSON.stringify(h.value)).sort().join('|');
+      try { for (const n of [1, 2, 4, 8, 16, 32]) if (sig(0, n) === sig(n, 2 * n)) return n; } catch {}
+      return 16;
+    };
+    $('export').onclick = async () => {
+      const name = $('name').value.trim() || 'Untitled', code = ed().code;
+      const spec = $('bars').value.trim(), m = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(spec);
+      if (spec && (!m || +m[1] < 1 || (m[2] && +m[2] < +m[1]))) { $('bars').focus(); return say('Bars: a number such as 32, or a range such as 17-48.', true); }
+      const progress = (e) => {
+        const c = /preloading cycles ([\d.]+)/.exec(e.detail?.message ?? '');
+        if (c) say(`Exporting ${name}: bar ${Math.floor(c[1] - begin) + 1} of ${end + tail - begin}…`, false, true);
+      };
+      let begin = 0, end = 0, tail = 0, rendering = false;
+      $('export').disabled = true; document.body.dataset.exporting = 'true';
+      try {
+        // Rendering takes over Strudel's audio engine, so anything playing is stopped first.
+        ed().stop(); globalThis.getSuperdoughAudioController?.().reset();
+        say('Exporting ' + name + '…', false, true);
+        const { pat, cps, sections } = await patternOf(code);
+        const arranged = Array.isArray(sections) && sections.every((s) => Array.isArray(s) && typeof s[0] === 'number' && s[0] > 0);
+        if (m?.[2]) { begin = +m[1] - 1; end = +m[2]; }
+        else if (m) end = +m[1];
+        else if (arranged) end = Math.ceil(sections.reduce((n, s) => n + s[0], 0));
+        else { const loop = loopBars(pat); end = loop * Math.ceil(16 / loop); }
+        tail = Math.max(1, Math.ceil(3 * cps)); // about three seconds for echoes and reverb to fade
+        const seconds = (end + tail - begin) / cps;
+        if (seconds > MAX_MIN * 60) throw new Error(`That is ${length(Math.round(seconds))} of sound, and one file holds ${MAX_MIN} min at most. Give a range in the bars box, such as 1-${Math.floor(MAX_MIN * 60 * cps) - tail}.`);
+        // Nothing new starts after the last bar; what is already sounding rings out.
+        const cut = pat.filterHaps((h) => (h.whole?.begin ?? h.part.begin) < end);
+        document.addEventListener('strudel.log', progress);
+        rendering = true; limiter.low = 1; limiter.offlineAt = null;
+        await renderPatternAudio(cut, cps, begin, end + tail, 44100, 128, false, name + (begin || spec ? ` bars ${begin + 1}-${end}` : ''));
+        await new Promise((r) => setTimeout(r, 50)); // let the limiter's last report arrive
+        const limited = limiter.offlineAt !== 0 ? ' The limiter was not in place in time, so loud peaks may clip.'
+          : limiter.low < 0.995 ? ` The limiter turned the loudest peak down ${(-20 * Math.log10(limiter.low)).toFixed(1)} dB.` : '';
+        say(`Exported ${end - begin} bars of ${name} (${length(Math.round(seconds))}) to your downloads folder.` + limited, limiter.offlineAt !== 0, true);
+      } catch (err) { say('Export failed: ' + err.message, true); }
+      finally {
+        document.removeEventListener('strudel.log', progress);
+        // Rendering closed the audio engine; start a fresh one so Play works again.
+        if (rendering) try { await globalThis.initAudio?.({ maxPolyphony: 128 }); } catch (e) { console.warn('could not restart audio after export', e); }
+        $('export').disabled = false; delete document.body.dataset.exporting;
+        showState();
+      }
+    };
   }
 
   // Show Strudel's own code errors too; otherwise they only reach the browser console.

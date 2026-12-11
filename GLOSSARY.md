@@ -68,4 +68,14 @@ get names. When two words could mean the same thing, this file says which one wi
   of the bar. Borrowed from poetry.
 - **Take**: one of the beats the same words can give. Take 1 is the plain reading;
   later takes change the feel, tempo, key and some of the notes.
+- **Clipping**: what happens when sound is louder than the output can hold: the tops
+  of the waves are cut off flat, which sounds harsh.
+- **Limiter**: the last stage of the sketchpad's output. It turns the volume down for a
+  moment when a peak would pass the ceiling, so nothing clips. Always on.
+- **Ceiling**: the loudest the limiter lets the output get, a little under the most the
+  output can hold.
+- **Export**: rendering a piece to a WAV file without playing it. Not "record", which
+  would mean capturing what is played live, jumps and edits included.
+- **Tail**: the few seconds after the last bar of an export, where no new notes start
+  and echoes and reverb fade out.
 - **Remix**: a variation of the open piece written by Claude, loaded as a new unsaved piece.
