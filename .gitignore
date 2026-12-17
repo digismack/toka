@@ -4,3 +4,14 @@ tracks/.trash/
 .env
 .env.*
 .claude/
+
+# Audio never goes in the repo: exports, and reference music measured with reference.js
+*.wav
+*.flac
+*.mp3
+*.m4a
+*.aiff
+*.aif
+*.ogg
+
+npm-debug.log*
