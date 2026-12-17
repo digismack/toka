@@ -79,6 +79,12 @@ get names. When two words could mean the same thing, this file says which one wi
 - **Tool**: Export, Remix, Compose or Words. Each has a button at the end of the editor bar that
   opens a row under the bar: the tool's box, its button, and a line on how it works.
   One tool row is open at a time.
+- **Preset**: a beat or track that comes with the sketchpad, in `presets/`. It is listed
+  under your pieces and is not one of them until it is loaded.
+- **Load**: to copy a preset into your pieces, with the beats it uses. Not "open", which
+  puts a piece you already have in the editor. Clicking a preset does both.
+- **Tracks folder**: where your pieces are stored, `~/.toka/tracks` unless `TOKA_TRACKS`
+  names another folder. Outside the repository, so nothing saved is published.
 - **Favorite**: a starred piece. Favorites lead their group.
 - **Words**: a beat written from a typed phrase by `words.js`, loaded as a new unsaved
   piece and tagged `words`. Its lead has one note per syllable.

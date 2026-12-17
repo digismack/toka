@@ -1,6 +1,6 @@
 // Words to beat: turn a typed phrase into a beat whose tune comes from the phrase.
 // Nothing here makes sound or asks anyone; it reads the words the way they would be
-// spoken and writes Strudel code, laid out like the other pieces in tracks/.
+// spoken and writes Strudel code, laid out like the pieces in presets/.
 //
 // How the words become music:
 //   syllables   each syllable is one note of the lead

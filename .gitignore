@@ -1,5 +1,6 @@
 node_modules/
-tracks/.trash/
+# Your own pieces live in ~/.toka/tracks. This keeps a folder left from before that move out of the repo.
+tracks/
 .DS_Store
 .env
 .env.*

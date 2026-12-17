@@ -3,35 +3,41 @@
 // Listens on this machine only. The one dependency, @anthropic-ai/sdk, is used only
 // by the Remix and Compose buttons; everything else works without it.
 //
-// Storage layout, one folder per track:
-//   tracks/<slug>/meta.json                 {"name": "...", "tags": ["..."], "favorite": false}
-//   tracks/<slug>/<timestamp>.js            one file per saved version
-//   tracks/.trash/<slug>-<timestamp>/       deleted tracks, kept so they can be put back by hand
+// Your pieces are stored outside this folder, in ~/.toka/tracks (set TOKA_TRACKS to keep
+// them somewhere else), one folder per track:
+//   <slug>/meta.json                 {"name": "...", "tags": ["..."], "favorite": false}
+//   <slug>/<timestamp>.js            one file per saved version
+//   .trash/<slug>-<timestamp>/       deleted tracks, kept so they can be put back by hand
+// presets/ in this folder holds the pieces that come with the sketchpad, laid out the same
+// way. The server only reads them: loading a preset copies its folder into your tracks.
 // Nothing derived is stored: each track's facts (tempo, key, ...) are read from its code on every request.
 const http = require('http');
 const { facts } = require('./facts');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const PORT = Number(process.env.PORT) || 4321;
 const ROOT = __dirname;
-const TRACKS = path.join(ROOT, 'tracks');
+const PRESETS = path.join(ROOT, 'presets');
+const TRACKS = process.env.TOKA_TRACKS ? path.resolve(process.env.TOKA_TRACKS) : path.join(os.homedir(), '.toka', 'tracks');
 const VERSION_RE = /^\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}-\d{3}Z$/;
 const SLUG_RE = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 const slugify = (s) => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
 const cleanTags = (tags) => [...new Set((Array.isArray(tags) ? tags : []).map((t) => slugify(t)).filter(Boolean))].slice(0, 20);
 
-function latestSource(slug) {
-  const dir = path.join(TRACKS, slug);
+// root is the folder to read from: your tracks, or the presets.
+function latestSource(slug, root = TRACKS) {
+  const dir = path.join(root, slug);
   try {
     const v = fs.readdirSync(dir).filter((f) => VERSION_RE.test(f.slice(0, -3)) && f.endsWith('.js')).sort().pop();
     return v ? fs.readFileSync(path.join(dir, v), 'utf8') : null;
   } catch { return null; }
 }
 
-function readTrack(slug) {
-  const dir = path.join(TRACKS, slug);
+function readTrack(slug, root = TRACKS) {
+  const dir = path.join(root, slug);
   let meta;
   try { meta = JSON.parse(fs.readFileSync(path.join(dir, 'meta.json'), 'utf8')); } catch { return null; }
   const versions = fs.readdirSync(dir).filter((f) => f.endsWith('.js')).map((f) => f.slice(0, -3)).filter((v) => VERSION_RE.test(v)).sort().reverse();
@@ -43,16 +49,42 @@ function readTrack(slug) {
   }
   // facts: tempo, key, layers, sounds and so on, read from the code (see facts.js).
   // A track's facts include the notes and sounds of the beats it uses.
-  const usedSources = uses.map((u) => latestSource(u)).filter(Boolean);
+  const usedSources = uses.map((u) => latestSource(u, root)).filter(Boolean);
   return { slug, name: meta.name || slug, tags: cleanTags(meta.tags), favorite: !!meta.favorite, versions, uses, facts: facts(source, usedSources) }; // versions: newest first
 }
 
-function listTracks() {
-  if (!fs.existsSync(TRACKS)) return [];
-  return fs.readdirSync(TRACKS, { withFileTypes: true })
+function listTracks(root = TRACKS) {
+  if (!fs.existsSync(root)) return [];
+  return fs.readdirSync(root, { withFileTypes: true })
     .filter((d) => d.isDirectory() && SLUG_RE.test(d.name))
-    .map((d) => readTrack(d.name)).filter(Boolean)
+    .map((d) => readTrack(d.name, root)).filter(Boolean)
     .sort((a, b) => (b.versions[0] || '').localeCompare(a.versions[0] || ''));
+}
+
+// The presets, each marked with whether a piece of that name is already in your tracks.
+const listPresets = () => listTracks(PRESETS)
+  .map(({ slug, name, tags, uses, facts }) => ({ slug, name, tags, uses, facts, loaded: fs.existsSync(path.join(TRACKS, slug)) }))
+  .sort((a, b) => a.name.localeCompare(b.name));
+
+// Copy presets into your tracks: the ones named, or all of them. A preset brings the beats
+// it plays with beat('Name'). A piece you already have under that name is left as it is.
+function loadPresets({ slugs, all }) {
+  const have = new Map(listTracks(PRESETS).map((p) => [p.slug, p]));
+  const want = new Set();
+  const add = (slug) => { if (have.has(slug) && !want.has(slug)) { want.add(slug); have.get(slug).uses.forEach(add); } };
+  (all ? [...have.keys()] : Array.isArray(slugs) ? slugs.map(String) : []).forEach(add);
+  if (!want.size) throw Object.assign(new Error('No such preset.'), { status: 404 });
+  const loaded = [];
+  for (const slug of want) {
+    const to = path.join(TRACKS, slug);
+    if (fs.existsSync(to)) continue;
+    fs.mkdirSync(to, { recursive: true });
+    for (const f of fs.readdirSync(path.join(PRESETS, slug))) {
+      if (f === 'meta.json' || (f.endsWith('.js') && VERSION_RE.test(f.slice(0, -3)))) fs.copyFileSync(path.join(PRESETS, slug, f), path.join(to, f));
+    }
+    loaded.push(slug);
+  }
+  return { loaded };
 }
 
 function saveTrack({ name, tags, code }) {
@@ -230,6 +262,19 @@ http.createServer((req, res) => {
       return send(res, 200, fs.readFileSync(path.join(ROOT, 'words.js')), 'text/javascript');
     }
     if (req.method === 'GET' && url.pathname === '/api/tracks') return send(res, 200, listTracks());
+    // GET /api/presets lists the pieces that come with the sketchpad.
+    // POST /api/presets with {slugs: [...]} or {all: true} copies them into your tracks and returns {loaded: [slug, ...]}
+    if (req.method === 'GET' && url.pathname === '/api/presets') return send(res, 200, listPresets());
+    if (req.method === 'POST' && url.pathname === '/api/presets') {
+      if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'Send JSON.' });
+      let body = '';
+      req.on('data', (c) => { body += c; if (body.length > 1e4) req.destroy(); });
+      req.on('end', () => {
+        try { send(res, 200, loadPresets(JSON.parse(body))); }
+        catch (e) { send(res, e.status || 500, { error: e.message }); }
+      });
+      return;
+    }
     // GET /api/version: the page polls this to notice a changed index.html (offer a reload)
     // or changed tracks (refresh the list). Both values only mean something when compared.
     if (req.method === 'GET' && url.pathname === '/api/version') {
@@ -288,4 +333,4 @@ http.createServer((req, res) => {
   } catch (e) {
     send(res, 500, { error: e.message });
   }
-}).listen(PORT, '127.0.0.1', () => console.log(`Sketchpad: http://localhost:${PORT}`));
+}).listen(PORT, '127.0.0.1', () => console.log(`Sketchpad: http://localhost:${PORT}\nYour tracks: ${TRACKS}`));

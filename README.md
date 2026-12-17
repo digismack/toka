@@ -13,7 +13,7 @@ server.js          local server: serves the page, stores tracks as plain files
 facts.js           reads tempo, key, layers and sounds out of a piece's code
 words.js           writes a beat from a typed phrase: syllables become notes
 reference.js       measures finished music to compare against: `node reference.js <folder>`
-tracks/<slug>/     one folder per piece: meta.json plus one .js file per saved version
+presets/<slug>/    the pieces that come with it: meta.json plus one .js file per saved version
 ```
 
 ## Run it
@@ -28,8 +28,19 @@ npm start          # then open http://localhost:4321
 The server listens on this machine only. The page loads Strudel and its fonts from
 the web, so it needs a network connection.
 
+Your own pieces are kept outside this folder, in `~/.toka/tracks`, one folder per piece
+laid out like the presets. To keep them somewhere else, set `TOKA_TRACKS` to that folder
+in the shell that starts the server. Nothing you save lands in the repository, so that
+folder is yours to back up. If you saved pieces with a version that kept them in
+`tracks/` here, move those folders to `~/.toka/tracks`.
+
 ## The sketchpad
 
+- **Presets** are the beats and tracks that come with the sketchpad. The list starts
+  empty, with the presets under it. Click one to copy it into your pieces and open it;
+  a track brings the beats it uses. Load all copies every one. A loaded preset is an
+  ordinary piece: change it, rename it, delete it. The copy in `presets/` is never
+  changed, and a piece you already have under the same name is left as it is.
 - **Save** (Cmd+S) writes a new version file each time the code changes. Old versions
   stay on disk and can be reopened.
 - **Beats and Tracks** are separate tabs in the list, and the Beat/Track picker beside
@@ -40,9 +51,9 @@ the web, so it needs a network connection.
 - **Filter** understands more than names and tags. Tempo, key, layers and sounds are
   read from each piece's code, so `slow`, `drumless`, `minor`, `key:cm`, `bpm:70-90`
   and `layers:<5` all work, several words narrow the list, and `-hats` leaves pieces out.
-- **Delete** moves a track's folder to `tracks/.trash/` instead of erasing it.
+- **Delete** moves a piece's folder to `.trash/` in your tracks folder instead of erasing it.
 - **`beat('Name')`** pulls another saved piece into the current one by name, so short
-  loops can be chained into longer tracks. `tracks/descent/` shows the pattern: five
+  loops can be chained into longer tracks. The preset Descent shows the pattern: five
   sleep beats arranged into one night-long piece.
 - **Now playing** appears under the editor while a track built from beats is sounding:
   the sections of its `arrange(...)` with the current one filling up, and the code of each
@@ -101,15 +112,15 @@ The words used here (beat, track, layer, section, step) are pinned down in
 
 ## The music
 
-Everything in `tracks/` is a plain Strudel file with a comment above each layer saying
+Everything in `presets/` is a plain Strudel file with a comment above each layer saying
 what it does musically. They were written while learning, so they are meant to be read.
 Any of them can be pasted into [strudel.cc](https://strudel.cc) and played there,
 except the ones that use `beat('...')`, which need the sketchpad.
 
 ## License
 
-- The sketchpad (everything outside `tracks/`) is licensed under the
+- The sketchpad (everything outside `presets/`) is licensed under the
   [GNU Affero General Public License v3.0](LICENSE) or later, the same license as Strudel.
-- The music in `tracks/` is licensed under
-  [Creative Commons Attribution-ShareAlike 4.0](tracks/LICENSE). Play it, remix it,
+- The music in `presets/` is licensed under
+  [Creative Commons Attribution-ShareAlike 4.0](presets/LICENSE). Play it, remix it,
   share it; credit Tyler Morgan and keep the same license on what you make from it.
