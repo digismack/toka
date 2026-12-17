@@ -1,7 +1,7 @@
 // Sketchpad server: serves index.html and stores tracks as plain files.
 // Run with:  node server.js   then open http://localhost:4321
 // Listens on this machine only. The one dependency, @anthropic-ai/sdk, is used only
-// by the remix button; everything else works without it.
+// by the Remix and Compose buttons; everything else works without it.
 //
 // Storage layout, one folder per track:
 //   tracks/<slug>/meta.json                 {"name": "...", "tags": ["..."], "favorite": false}
@@ -70,8 +70,8 @@ function saveTrack({ name, tags, code }) {
   return readTrack(slug);
 }
 
-// Rename a track and/or set its favorite flag. A rename moves the folder, versions included.
-function updateTrack(slug, { name, favorite }) {
+// Rename a track, set its tags and/or set its favorite flag. A rename moves the folder, versions included.
+function updateTrack(slug, { name, tags, favorite }) {
   const t = readTrack(slug);
   if (!t) throw Object.assign(new Error('Not found.'), { status: 404 });
   let newSlug = slug;
@@ -84,6 +84,7 @@ function updateTrack(slug, { name, favorite }) {
     }
     t.name = String(name).trim().slice(0, 120);
   }
+  if (tags !== undefined) t.tags = cleanTags(tags);
   if (favorite !== undefined) t.favorite = !!favorite;
   fs.writeFileSync(path.join(TRACKS, newSlug, 'meta.json'), JSON.stringify({ name: t.name, tags: t.tags, favorite: t.favorite }, null, 2) + '\n');
   return readTrack(newSlug);
@@ -97,7 +98,8 @@ function trashTrack(slug) {
   fs.renameSync(path.join(TRACKS, slug), path.join(trash, slug + '-' + new Date().toISOString().replace(/[:.]/g, '-')));
 }
 
-// ---- Remix: ask Claude for a variant of a beat --------------------------------
+// ---- Remix and Compose: ask Claude to write a piece ------------------------------
+// Remix writes a variant of one piece; Compose arranges several beats into a track.
 // Needs credentials for the Claude API: either `ant auth login`, or ANTHROPIC_API_KEY
 // set in the shell that starts this server. Usage is billed to that account.
 const REMIX_SYSTEM = `You write variations of short pieces of music written in Strudel, the JavaScript live-coding language (a port of TidalCycles). The person is learning to make music with code. They liked the piece they send you and want another one like it: recognisably related, but different enough to be worth hearing.
@@ -116,33 +118,51 @@ How to write it:
 - Keep levels close to the original's gain values. Nobody checks the result by ear before it plays, so avoid anything that could be suddenly loud: no gain above 1, no distortion, no very high resonance (lpq above 20).
 - If the piece uses beat('Some name'), that pulls in another saved piece by name. Keep those names exactly as written.`;
 
-let anthropic; // created on the first remix, so the server starts without credentials
-async function remix({ name, code, direction, error, previous }) {
-  if (typeof code !== 'string' || !code.trim()) throw Object.assign(new Error('There is no code to remix.'), { status: 400 });
+const COMPOSE_SYSTEM = `You arrange short loops, called beats, into one full track. The beats and the track are written in Strudel, the JavaScript live-coding language (a port of TidalCycles), in a sketchpad that adds a way to use one saved piece inside another. The person is learning to make music with code. They picked these beats and want to hear them as one piece of music with a shape: something that starts, builds, arrives, lets go and ends.
+
+What the sketchpad gives you:
+- beat('Name') is a saved beat as a pattern. Write the name exactly as it is sent, as plain text in single quotes. Use only the beats you are sent, and never copy a beat's code into the track.
+- A beat is one stack(...) of layers. beat('Name').layer(n) is only its nth layer, counting from 1 in the order the layers are written; .layer(1, 3) is several of them. .onlyDrums() keeps the layers that have no pitch, and .onlyNotes() keeps the pitched ones.
+- arrange([bars, pattern], [bars, pattern], ...) plays each pattern for that many bars, one after another. One bar is one cycle.
+- The track's own setcpm(bpm/4) sets the tempo for everything in it. A beat's own setcpm is ignored when the beat is used in a track.
+
+How to arrange:
+- Build the track from sections of 4, 8 or 16 bars. Aim for 6 to 12 sections and two to four minutes, unless the person's direction says otherwise.
+- Give it a shape. For example: a thin intro (a pad, the hats), parts coming in, a short build with the drums taken out, a whole beat as the arrival, a break, a second arrival, and an outro that thins out again. Not every track needs every one of these.
+- Stack layers from different beats inside a section. That is what makes this a track instead of a playlist: one beat's drums under another's bass, one beat's pad over another's hats.
+- Use every beat you are sent, each in a way that can be heard.
+- Tempo: if the beats share a tempo, use it. If they do not, pick one, usually the tempo most of them have, and say in the opening comment which beats now play faster or slower than they were written.
+- Key: pitched layers from beats in different keys clash when they are stacked. Read the notes of each beat. Only stack pitched layers that are in the same key. A beat in another key can still give its drums with .onlyDrums(), or have a section to itself.
+- You may reshape a layer for one section with a method or two: .gain(n) sets its level (it replaces the layer's own gain, so read what the layer had first), .lpf(hz) dulls it, .hpf(hz) thins it, .room(n) moves it back, .fast(2) and .slow(2) change its speed, and any method the beats' own code uses is also safe.
+- Nobody checks the result by ear before it plays, so nothing may be suddenly loud: no gain above 1, and when a section stacks many layers that were each mixed to be heard alone, turn some of them down.
+- Do not write new note(...) or s(...) patterns of your own. Everything that sounds comes from the beats.
+- If the person gives a direction, it takes priority over everything above.
+
+How to write it:
+- Reply with the code only: no explanation before or after, no Markdown fences. The reply is loaded straight into a code editor and run.
+- The first line is // name: followed by a name for the track: two or three plain words that suit how it sounds, not the names of the beats. The sketchpad takes this line out and uses it as the track's name.
+- Then a comment of two to five lines saying what the track does, its tempo and key, and anything a reader needs in order to change it, such as how the beats number their layers.
+- Then the tempo line, setcpm(bpm/4) with the BPM in a comment after it, then one const for each beat, such as const ground = beat('Groundswell'), then one arrange(...).
+- In arrange(...), write one section per line, with a comment at the end of the line saying in plain words what plays, such as: // intro: Groundswell's pad, Backwash's hats. The person reads these comments to learn, and changes the bar counts to reshape the track.`;
+
+let anthropic; // created on first use, so the server starts without credentials
+// Send one request to Claude and hand back the code it wrote. signal drops the request
+// if the page cancels or goes away.
+async function askClaude(system, messages, signal) {
   const Anthropic = require('@anthropic-ai/sdk');
   anthropic ??= new Anthropic();
-  const messages = [{
-    role: 'user',
-    content: `Here is "${String(name || 'Untitled').slice(0, 120)}":\n\n${code}\n\n`
-      + (direction ? `My direction for the variation: ${String(direction).slice(0, 500)}` : 'Write a variation of it.'),
-  }];
-  // Second attempt: the page ran the first reply and it failed, so send it back with the error.
-  if (error && previous) {
-    messages.push({ role: 'assistant', content: String(previous) });
-    messages.push({ role: 'user', content: `That failed when it ran, with this error:\n\n${String(error).slice(0, 2000)}\n\nSend the whole piece again with that fixed.` });
-  }
   try {
     const response = await anthropic.beta.messages.create({
       model: 'claude-opus-5-5',
       max_tokens: 16000,
-      system: REMIX_SYSTEM,
+      system,
       messages,
       // If the model declines a request, the API retries it on a fallback model in the same call.
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-    });
-    if (response.stop_reason === 'refusal') throw Object.assign(new Error('Claude declined to remix this.'), { status: 502 });
-    if (response.stop_reason === 'max_tokens') throw Object.assign(new Error('The remix was cut off before it finished. Try again.'), { status: 502 });
+    }, { signal });
+    if (response.stop_reason === 'refusal') throw Object.assign(new Error('Claude declined to write this.'), { status: 502 });
+    if (response.stop_reason === 'max_tokens') throw Object.assign(new Error('The reply was cut off before it finished. Try again.'), { status: 502 });
     let text = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
     text = text.replace(/^```[a-z]*\n/i, '').replace(/\n```$/, '').trim(); // in case it wrapped the code anyway
     if (!text) throw Object.assign(new Error('Claude sent back nothing. Try again.'), { status: 502 });
@@ -151,7 +171,7 @@ async function remix({ name, code, direction, error, previous }) {
     if (e.status && !(e instanceof Anthropic.APIError)) throw e; // one of the errors made above
     const say = (status, message) => Object.assign(new Error(message), { status });
     const setup = 'Run "ant auth login" in a terminal, or set ANTHROPIC_API_KEY, then restart the server.';
-    if (e instanceof Anthropic.CredentialsError) throw say(503, 'Remix needs a Claude API sign-in. ' + setup);
+    if (e instanceof Anthropic.CredentialsError) throw say(503, 'This needs a Claude API sign-in. ' + setup);
     if (e instanceof Anthropic.AuthenticationError) throw say(503, 'The Claude API rejected the sign-in or key. ' + setup);
     if (e instanceof Anthropic.PermissionDeniedError) throw say(503, 'This Claude API account is not allowed to make that request: ' + e.message);
     if (e instanceof Anthropic.RateLimitError) throw say(429, 'The Claude API is rate limiting this account. Wait a moment and try again.');
@@ -160,6 +180,38 @@ async function remix({ name, code, direction, error, previous }) {
     throw e;
   }
 }
+// Second attempt: the page ran the first reply and it failed, so send it back with the error.
+const retry = (messages, error, previous) => {
+  if (!error || !previous) return messages;
+  return [...messages,
+    { role: 'assistant', content: String(previous) },
+    { role: 'user', content: `That failed when it ran, with this error:\n\n${String(error).slice(0, 2000)}\n\nSend the whole piece again with that fixed.` }];
+};
+const bad = (message) => Object.assign(new Error(message), { status: 400 });
+
+function remix({ name, code, direction, error, previous }, signal) {
+  if (typeof code !== 'string' || !code.trim()) throw bad('There is no code to remix.');
+  const messages = [{
+    role: 'user',
+    content: `Here is "${String(name || 'Untitled').slice(0, 120)}":\n\n${code}\n\n`
+      + (direction ? `My direction for the variation: ${String(direction).slice(0, 500)}` : 'Write a variation of it.'),
+  }];
+  return askClaude(REMIX_SYSTEM, retry(messages, error, previous), signal);
+}
+
+const MAX_BEATS = 8; // the most beats one composition takes (the page says the same)
+function compose({ beats, direction, error, previous }, signal) {
+  if (!Array.isArray(beats) || !beats.length) throw bad('There are no beats to compose from.');
+  if (beats.length > MAX_BEATS) throw bad(`That is ${beats.length} beats. One track takes ${MAX_BEATS} at most.`);
+  if (beats.some((b) => typeof b?.name !== 'string' || !b.name.trim() || typeof b.code !== 'string' || !b.code.trim())) throw bad('Every beat needs a name and its code.');
+  const messages = [{
+    role: 'user',
+    content: beats.map((b) => `Beat '${b.name.slice(0, 120)}'${b.facts ? ` (${String(b.facts).slice(0, 120)})` : ''}:\n\n${b.code}`).join('\n\n\n')
+      + '\n\n\n' + (direction ? `My direction for the track: ${String(direction).slice(0, 500)}` : `Arrange ${beats.length > 1 ? 'these beats' : 'this beat'} into a track.`),
+  }];
+  return askClaude(COMPOSE_SYSTEM, retry(messages, error, previous), signal);
+}
+const WRITERS = { '/api/remix': remix, '/api/compose': compose };
 
 const send = (res, status, body, type = 'application/json') => {
   res.writeHead(status, { 'Content-Type': type + '; charset=utf-8', 'Cache-Control': 'no-store' });
@@ -204,17 +256,21 @@ http.createServer((req, res) => {
       return;
     }
     // POST /api/remix with {name, code, direction} returns {code}: a variant written by Claude
-    if (req.method === 'POST' && url.pathname === '/api/remix') {
+    // POST /api/compose with {beats: [{name, facts, code}], direction} returns {code}: a track that arranges them
+    if (req.method === 'POST' && WRITERS[url.pathname]) {
       if (!/^application\/json/.test(req.headers['content-type'] || '')) return send(res, 415, { error: 'Send JSON.' });
       let body = '';
       req.on('data', (c) => { body += c; if (body.length > 1e6) req.destroy(); });
       req.on('end', async () => {
-        try { send(res, 200, await remix(JSON.parse(body))); }
-        catch (e) { send(res, e.status || 500, { error: e.message }); }
+        // If the page goes away or cancels before the answer, stop asking Claude.
+        const gone = new AbortController();
+        res.on('close', () => { if (!res.writableEnded) gone.abort(); });
+        try { send(res, 200, await WRITERS[url.pathname](JSON.parse(body), gone.signal)); }
+        catch (e) { if (!gone.signal.aborted) send(res, e.status || 500, { error: e.message }); }
       });
       return;
     }
-    // PATCH /api/tracks/<slug> with {name} and/or {favorite}; DELETE /api/tracks/<slug>
+    // PATCH /api/tracks/<slug> with any of {name}, {tags}, {favorite}; DELETE /api/tracks/<slug>
     if (parts.length === 3 && parts[0] === 'api' && parts[1] === 'tracks' && SLUG_RE.test(parts[2])) {
       if (req.method === 'DELETE') { trashTrack(parts[2]); return send(res, 200, { ok: true }); }
       if (req.method === 'PATCH') {

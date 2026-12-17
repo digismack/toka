@@ -52,11 +52,33 @@ get names. When two words could mean the same thing, this file says which one wi
 - **Now playing view**: the panel under the editor while a track is sounding. It shows
   the track's sections, and the code of each beat in the current section with the
   steps sounding right now outlined.
-- **Jump**: clicking a section to start playing from its first bar.
-- **Group**: a collapsible heading in the list of pieces (Tracks, Acid, Sleep). Groups
-  come from tags. Not "section", which is reserved for arrangements.
-- **Tag**: a label on a piece. Tags mark kind (`beat`, `track`), style (`acid`,
-  `sleep`, `downtempo`) and tempo (`96bpm`).
+- **Header**: the row along the top: play, pause and stop, then the piece that is
+  sounding, its tempo and key, the position bar, and the bar it has reached. While
+  stopped it names the piece Play would start.
+- **Position bar**: the line in the header that fills as a piece plays, with a mark where
+  each section starts. A beat fills it once per loop. Click it to jump to a bar.
+- **Status line**: the row under the editor where the sketchpad says what happened:
+  saved, exported, or what went wrong. Errors stay until the next message.
+- **Jump**: clicking a section, or a point on the position bar, to play from that bar.
+- **Kind**: whether a piece is a beat or a track. Every piece is one or the other.
+  The kind is stored as the tag `beat` or `track`, but it is not typed: it is set with
+  the picker.
+- **Picker**: the Beat/Track pair of buttons beside the name. It sets the kind the
+  piece in the editor is saved as. For a new piece it starts on Track if the code uses
+  `arrange(...)` or `beat('...')`, and on Beat otherwise.
+- **Tab**: Beats or Tracks, at the top of the list of pieces. The list shows one kind
+  at a time, and each tab counts the pieces of its kind that match the filter.
+- **Link**: a name under a piece in the list that opens another piece. "Uses" names the
+  beats a piece pulls in with `beat('Name')`; "Used in" names the tracks that pull it in.
+- **Group**: a collapsible heading in the Beats tab (Acid, Sleep). Groups come from
+  tags. Tracks are not grouped. Not "section", which is reserved for arrangements.
+- **Tag**: a label on a piece. The tags box holds style (`acid`, `sleep`,
+  `downtempo`) and tempo (`96bpm`); the kind is set with the picker. In the list, a
+  piece's row leaves out the tags it already shows another way: its group, and a tempo
+  tag that agrees with the tempo read from the code.
+- **Tool**: Export, Remix, Compose or Words. Each has a button at the end of the editor bar that
+  opens a row under the bar: the tool's box, its button, and a line on how it works.
+  One tool row is open at a time.
 - **Favorite**: a starred piece. Favorites lead their group.
 - **Words**: a beat written from a typed phrase by `words.js`, loaded as a new unsaved
   piece and tagged `words`. Its lead has one note per syllable.
@@ -76,6 +98,19 @@ get names. When two words could mean the same thing, this file says which one wi
   output can hold.
 - **Export**: rendering a piece to a WAV file without playing it. Not "record", which
   would mean capturing what is played live, jumps and edits included.
+- **Loudness**: how loud an exported file is over its whole length, in LUFS, the unit
+  loudness meters and streaming services use. Less negative is louder: -9 is about
+  released club music, -14 is what streaming services play at. Not "volume", which is
+  the gain of a layer, and not "peak", which is the single highest point.
+- **Reference**: finished music by someone else, measured with `reference.js` to hold a
+  piece up against. It is only measured, never sampled.
 - **Tail**: the few seconds after the last bar of an export, where no new notes start
   and echoes and reverb fade out.
 - **Remix**: a variation of the open piece written by Claude, loaded as a new unsaved piece.
+- **Compose**: the tool that has Claude arrange saved beats into a track. The result is
+  a new unsaved track tagged `composed`, which plays its beats with `beat('Name')`.
+- **Select**: to mark a piece with the box on its row in the list. The boxes show while
+  selecting is on: the button beside the filter turns it on and off; opening the Compose
+  row or Cmd-clicking a piece turns it on. Turning it off clears the selection.
+- **Selection bar**: the panel above the list while selecting is on. It tags, stars,
+  composes or deletes everything selected.

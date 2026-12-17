@@ -38,7 +38,7 @@
     }
     #transport { display: flex; gap: 4px; }
     #state {
-      margin-left: auto;
+      flex: none;
       display: flex; align-items: center; gap: 8px;
       font-family: var(--label); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.18em;
       color: var(--text-muted);
@@ -59,16 +59,41 @@
     }
     button.icon svg { width: 10px; height: 10px; fill: currentColor; }
     button.icon:hover { background: var(--text); color: var(--ground); border-color: var(--text); }
-    button:focus-visible, input:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--text); outline-offset: 1px; }
     @media (prefers-reduced-motion: reduce) { button.icon { transition: none; } }
     /* The button for the current state lights up in the accent. */
     body[data-state="playing"] #play, body[data-state="paused"] #pause { color: var(--signal); border-color: var(--signal); }
     body[data-state="playing"] #play:hover, body[data-state="paused"] #pause:hover { background: var(--signal); color: var(--ground); }
 
+    /* Header: the piece that is sounding, which can differ from the one open in the editor,
+       its tempo and key, and where it has got to. While stopped, the piece Play would start. */
+    #now {
+      flex: 0 1 auto; min-width: 0; max-width: 260px; padding: 0; text-align: left;
+      font: 500 0.85rem var(--sans); color: var(--text); background: none; border: 0;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    #now:not(:disabled) { cursor: pointer; }
+    #now:not(:disabled):hover { text-decoration: underline; text-underline-offset: 3px; }
+    #now:disabled { opacity: 1; }
+    body[data-state="paused"] #now, body[data-state="stopped"] #now { color: var(--text-muted); }
+    #nowfacts, #where { flex: none; font-size: 0.75rem; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+    /* A fixed width, so the position bar keeps its length when the section name changes. */
+    #where { display: flex; justify-content: flex-end; width: 340px; }
+    #where .what { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: pre; color: var(--text); }
+    #where .at { flex: none; }
+    /* Position: fills up as the piece plays, with a mark where each section starts.
+       Click or drag it to jump to a bar. */
+    #seek { flex: 1; min-width: 80px; position: relative; height: 26px; --p: 0%; }
+    #seek::before, #seek::after { content: ''; position: absolute; left: 0; top: 12px; height: 2px; pointer-events: none; }
+    #seek::before { right: 0; background: var(--hairline-strong); }
+    #seek::after { width: var(--p); background: var(--signal); }
+    #seek i { position: absolute; top: 9px; width: 1px; height: 8px; background: var(--text-faint); pointer-events: none; }
+    #pos { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; cursor: pointer; }
+    #pos:disabled { cursor: default; }
+    #seek:has(#pos:focus-visible) { outline: 2px solid var(--text); outline-offset: 1px; }
+    @media (max-width: 900px) { #nowfacts, #where .what { display: none; } #where { width: 170px; } }
+
     /* Save bar: track name, tags, save, new. Save lights up when there are unsaved changes. */
-    /* Now playing: the track that is sounding, which can differ from the one open in the editor. */
-    #now { font-size: 0.85rem; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    body[data-state="paused"] #now { color: var(--text-muted); }
 
     /* Editor bar: name and tags of the track open in the editor, save, new. */
     #track {
@@ -82,20 +107,79 @@
     }
     input::placeholder { color: var(--text-faint); }
     #name { width: 200px; }
+    /* Kind picker: whether the piece in the editor is saved as a beat or a track. */
+    #kind { display: flex; }
+    #kind button, #tools button {
+      height: 26px; padding: 0 8px; border-radius: 0; cursor: pointer;
+      font: 0.62rem var(--label); text-transform: uppercase; letter-spacing: 0.12em;
+      color: var(--text-faint); background: none; border: 1px solid var(--hairline);
+    }
+    #kind button + button, #tools button + button { border-left: 0; }
+    #kind button:hover, #tools button:hover { color: var(--text); }
+    #kind button[aria-pressed="true"] { color: var(--ground); background: var(--text); border-color: var(--text); }
     #tags { width: 220px; font-family: var(--label); font-size: 0.72rem; }
     body[data-dirty="true"] #save { color: var(--signal); border-color: var(--signal); }
     body[data-dirty="true"] #save:hover { background: var(--signal); color: var(--ground); }
-    #direction { width: 190px; margin-left: 8px; }
-    #words { flex: 0 1 260px; min-width: 120px; margin-left: 8px; }
-    #bars { width: 64px; margin-left: 8px; }
-    body[data-exporting] #export { color: var(--signal); border-color: var(--signal); opacity: 1; }
-    button.icon:disabled { opacity: .4; cursor: default; }
-    body[data-remixing] #remix { color: var(--signal); border-color: var(--signal); opacity: 1; }
-    #msg { font-size: 0.78rem; color: var(--text-muted); }
+    button:disabled { opacity: .4; cursor: default; }
+    /* Tools: Export, Remix, Compose and Words. The buttons at the end of the editor bar each open
+       a row under it, with the tool's own box, its button, and a line saying how it works. */
+    #tools { display: flex; margin-left: 8px; }
+    #tools button { color: var(--text-muted); }
+    #tools button[aria-expanded="true"] { color: var(--text); background: var(--ground-raised); border-color: var(--hairline-strong); }
+    body[data-exporting] #tools [data-tool="export"], body[data-remixing] #tools [data-tool="remix"], body[data-composing] #tools [data-tool="compose"] { color: var(--signal); border-color: var(--signal); }
+    .tool { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 4px 8px; border-bottom: 1px solid var(--hairline); background: var(--ground-raised); }
+    .tool[hidden] { display: none; }
+    .tool label { font-size: 0.85rem; color: var(--text-muted); }
+    .tool input { flex: 0 1 280px; min-width: 120px; background: var(--ground); }
+    #bars { flex: none; width: 90px; min-width: 0; }
+    .tool select { height: 26px; }
+    .tool .state { font-size: 0.78rem; color: var(--text-muted); }
+    /* How a tool works: an info icon at the end of its row; the text shows while the
+       pointer or the keyboard focus is on the icon. */
+    .info { position: relative; display: flex; }
+    .info button { display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--text-faint); cursor: help; }
+    .info button:hover, .info button:focus-visible { color: var(--text); }
+    .info svg { width: 14px; height: 14px; }
+    .help {
+      display: none; position: absolute; top: calc(100% + 6px); left: 0; z-index: 20;
+      width: min(360px, 70vw); padding: 8px 10px; font-size: 0.78rem; line-height: 1.4;
+      color: var(--text); background: var(--ground-raised); border: 1px solid var(--hairline-strong);
+    }
+    .info:hover .help, .info:focus-within .help { display: block; }
+    button.go {
+      height: 26px; padding: 0 10px; border-radius: 0; cursor: pointer; white-space: nowrap;
+      font: 0.85rem var(--sans); color: var(--text); background: var(--ground);
+      border: 1px solid var(--hairline-strong);
+      transition: background 160ms var(--ease), color 160ms var(--ease);
+    }
+    button.go:hover:not(:disabled) { background: var(--text); color: var(--ground); border-color: var(--text); }
+    body[data-exporting] #export, body[data-remixing] #remix, body[data-composing] #compose { color: var(--signal); border-color: var(--signal); opacity: 1; }
+    @media (prefers-reduced-motion: reduce) { button.go { transition: none; } }
+    /* Status line: its own row under the editor, always there, so a message never moves
+       the controls or the code. A long message wraps onto more lines. */
+    #msg {
+      flex: none; box-sizing: border-box; min-height: 27px; padding: 5px 8px;
+      border-top: 1px solid var(--hairline);
+      font-size: 0.78rem; line-height: 1.3; color: var(--text-muted);
+    }
     #msg[data-error="true"] { color: var(--signal); }
+    /* While Claude is writing a remix or a composition: a strip sweeps along the top of the status line, and
+       the time waited so far follows the message (kept out of the text so that a screen
+       reader does not read the line again every second). */
+    #msg { position: relative; overflow: hidden; }
+    #msg[data-elapsed]::after { content: ' ' attr(data-elapsed); color: var(--text); font-variant-numeric: tabular-nums; }
+    body[data-remixing] #msg::before, body[data-composing] #msg::before {
+      content: ''; position: absolute; top: 0; left: 0; width: 25%; height: 2px;
+      background: var(--signal); animation: sweep 1.6s linear infinite;
+    }
+    @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(400%); } }
+    @media (prefers-reduced-motion: reduce) { body[data-remixing] #msg::before, body[data-composing] #msg::before { width: 100%; animation: none; } }
 
-    /* Track browser: filter, favorites-only, sort; then collapsible groups of tracks. */
-    aside { border-right: 1px solid var(--hairline); overflow: auto; display: flex; flex-direction: column; }
+    /* The list of pieces: filter, favorites-only, sort; then the Beats and Tracks tabs.
+       Beats are listed in collapsible groups, tracks in one plain list. */
+    aside { border-right: 1px solid var(--hairline); overflow: hidden; display: flex; flex-direction: column; }
+    #list { flex: 1; min-height: 0; overflow: auto; } /* only the pieces scroll; the filter and tabs stay put */
+    #list:empty { display: none; }
     #browse { display: flex; gap: 4px; padding: 8px; flex: none; }
     #filter { flex: 1; min-width: 0; }
     #sort {
@@ -103,6 +187,18 @@
       font: 0.62rem var(--label); text-transform: uppercase; letter-spacing: 0.08em;
       color: var(--text-muted); background: var(--ground); border: 1px solid var(--hairline);
     }
+    /* Tabs: the list shows beats or tracks, never both. */
+    #kinds { display: flex; flex: none; border-top: 1px solid var(--hairline); }
+    #kinds button {
+      flex: 1; display: flex; gap: 6px; padding: 7px 8px 5px; border-radius: 0; cursor: pointer;
+      font: 0.66rem var(--label); text-transform: uppercase; letter-spacing: 0.18em;
+      color: var(--text-faint); background: none; border: 0; border-bottom: 2px solid transparent;
+    }
+    #kinds button + button { border-left: 1px solid var(--hairline); }
+    #kinds button:hover { color: var(--text); }
+    #kinds button[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--text); }
+    #kinds .count { margin-left: auto; letter-spacing: 0; color: var(--text-faint); }
+    #kinds button.playing .count::before { content: "▶ "; color: var(--signal); }
     #list button { font: 0.85rem/1.3 var(--sans); color: var(--text); background: none; border: 0; cursor: pointer; }
     #list button.group, #all {
       display: flex; gap: 6px; width: 100%; text-align: left; padding: 6px 8px;
@@ -121,7 +217,24 @@
     .row { display: flex; }
     #list button.track { flex: 1; min-width: 0; text-align: left; padding: 8px; }
     #list button.track:hover { background: var(--ground-raised); }
-    #list li.current button.track { box-shadow: inset 2px 0 0 var(--text); }
+    /* Selection bar: what can be done to all the selected pieces at once. */
+    #bulk { flex: none; padding: 6px 8px; border-top: 1px solid var(--hairline); background: var(--ground-raised); }
+    #bulk[hidden], #bulktag[hidden] { display: none; }
+    #bulk .line { display: flex; align-items: center; gap: 4px; }
+    #bulkcount { margin-right: auto; font-size: 0.78rem; color: var(--text-muted); white-space: nowrap; }
+    #bulk button.text {
+      height: 22px; padding: 0 6px; border: 1px solid var(--hairline); border-radius: 0; background: none; cursor: pointer;
+      font: 0.62rem var(--label); text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-muted);
+    }
+    #bulk button.text:hover:not(:disabled), #bulk button.text[aria-expanded="true"] { color: var(--text); border-color: var(--hairline-strong); }
+    #bulk .line + .line { margin-top: 6px; }
+    #bulktag { width: 100%; height: 24px; margin-top: 6px; }
+    /* Select boxes: one on each piece while selecting is on (the button beside the filter). */
+    #list input.pick { display: none; flex: none; width: 14px; height: 14px; margin: 10px 0 0 8px; accent-color: var(--signal); cursor: pointer; }
+    body[data-picking] #list input.pick { display: block; }
+    /* The open piece: a bar down the left edge of its row. */
+    .row { position: relative; }
+    #list li.current .row::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--text); }
     #list li.playing button.track > div:first-child::before { content: "▶ "; color: var(--signal); font-size: 0.7em; vertical-align: 0.15em; }
     #list .when { color: var(--text-faint); font-size: 0.72rem; }
     /* What was read from the code: tempo, key, layers or length. */
@@ -133,6 +246,10 @@
     button.star:hover svg { stroke: var(--text); }
     button.star[aria-pressed="true"] svg { fill: var(--signal); stroke: var(--signal); }
     #favs { border: 1px solid var(--hairline); width: 26px; height: 26px; background: none; cursor: pointer; }
+    #pick { flex: none; width: 26px; height: 26px; padding: 0; display: grid; place-items: center; border: 1px solid var(--hairline); border-radius: 0; background: none; color: var(--text-faint); cursor: pointer; }
+    #pick svg { width: 12px; height: 12px; fill: none; stroke: currentColor; }
+    #pick:hover { color: var(--text); }
+    #pick[aria-pressed="true"] { color: var(--signal); border-color: var(--signal); }
     .tags { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 8px; }
     #list .tags button {
       padding: 1px 5px;
@@ -140,7 +257,12 @@
       color: var(--text-muted); border: 1px solid var(--hairline);
     }
     #list .tags button:hover { color: var(--text); border-color: var(--hairline-strong); }
-    /* The open track also shows rename and delete, and its versions. */
+    /* Links: the beats a piece uses, and the tracks that use it. Each name opens that piece. */
+    .links { padding: 0 8px 8px; font-size: 0.72rem; line-height: 1.5; color: var(--text-faint); }
+    #list .links button { padding: 0; font-size: 0.72rem; color: var(--text-muted); text-decoration: underline; text-decoration-color: var(--hairline-strong); text-underline-offset: 2px; }
+    #list .links button:hover { color: var(--text); }
+    .links .missing { text-decoration: line-through; }
+    /* The open piece also shows rename and delete, and its versions. */
     .actions { display: flex; gap: 4px; padding: 0 8px 8px; }
     .actions button.icon { width: 22px; height: 22px; border: 1px solid var(--hairline); color: var(--text-muted); }
     .actions input { flex: 1; min-width: 0; height: 22px; }
@@ -209,7 +331,10 @@
     <button class="icon" id="pause" aria-label="Pause" title="Pause"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M1 0h3v10H1zM6 0h3v10H6z"/></svg></button>
     <button class="icon" id="stop" aria-label="Stop" title="Stop"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0h10v10H0z"/></svg></button>
   </div>
-  <div id="now" title="Now playing"></div>
+  <button id="now" type="button" disabled></button>
+  <span id="nowfacts"></span>
+  <div id="seek"><input type="range" id="pos" min="0" max="1" step="1" value="0" aria-label="Position in bars" disabled></div>
+  <span id="where"><span class="what"></span><span class="at"></span></span>
   <div id="state" data-state="stopped" role="status"><span class="dot"></span><span class="word">Stopped</span></div>
 </header>
 
@@ -217,11 +342,30 @@
   <div id="browse">
     <input id="filter" placeholder="Filter: slow, key:cm, -hats" aria-label="Filter" title="Filter by name or tag, or by what is in the code:&#10;slow, mid, fast · minor, major · kick, hats, clap, rim, noise, drumless · sine, sawtooth, piano ...&#10;bpm:70-90   bpm:<100   key:cm   layers:<5   len:>10 (minutes)&#10;Several words narrow it down; -word leaves pieces out (slow -kick)." autocomplete="off">
     <button class="star" id="favs" aria-label="Show favorites only" title="Show favorites only" aria-pressed="false"><svg viewBox="-1 -1 12 12" aria-hidden="true"><path d="M5 0l1.5 3.4 3.5.4-2.6 2.5.7 3.7L5 8.2 1.9 10l.7-3.7L0 3.8l3.5-.4z"/></svg></button>
+    <button id="pick" type="button" aria-label="Select pieces" title="Select pieces, to tag, star, delete or compose them together (or Cmd-click one)" aria-pressed="false"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M1.5 1.5h9v9h-9zM3.5 6.2l1.8 1.8 3.2-3.8"/></svg></button>
     <select id="sort" aria-label="Sort by" title="Sort by">
       <option value="newest">Newest</option>
       <option value="name">Name</option>
       <option value="tempo">Tempo</option>
     </select>
+  </div>
+  <div id="kinds" role="group" aria-label="Show beats or tracks">
+    <button data-kind="beat" aria-pressed="true" title="Show beats"><span>Beats</span><span class="count"></span></button>
+    <button data-kind="track" aria-pressed="false" title="Show tracks"><span>Tracks</span><span class="count"></span></button>
+  </div>
+  <div id="bulk" role="group" aria-label="Selected pieces" hidden>
+    <div class="line">
+      <span id="bulkcount"></span>
+      <button class="text" type="button" id="bulkall" title="Select everything listed, or nothing">All</button>
+      <button class="text" type="button" id="bulkdone" title="Stop selecting">Done</button>
+    </div>
+    <div class="line">
+      <button class="text" type="button" data-bulk="tag" aria-expanded="false" aria-controls="bulktag" title="Add or remove tags">Tag</button>
+      <button class="text" type="button" data-bulk="star" title="Add to favorites, or remove if all of them are favorites">Star</button>
+      <button class="text" type="button" data-bulk="compose" title="Have Claude arrange the selected beats into a track">Compose</button>
+      <button class="text" type="button" data-bulk="delete" title="Move to tracks/.trash">Delete</button>
+    </div>
+    <input id="bulktag" placeholder="dark, -house" aria-label="Tags to add; -tag removes one" title="Tags to add, with commas between them. -tag removes one. Enter applies it." autocomplete="off" hidden>
   </div>
   <button class="group" id="all" aria-label="Collapse all groups" title="Collapse all groups"><span></span><span>All</span><span class="count"></span></button>
   <div id="list"></div>
@@ -230,18 +374,66 @@
 
 <main>
 <form id="track">
-  <input id="name" placeholder="Track name" aria-label="Track name" autocomplete="off">
+  <input id="name" placeholder="Name" aria-label="Name of this piece" autocomplete="off">
+  <div id="kind" role="group" aria-label="Save as a beat or a track">
+    <button type="button" data-kind="beat" aria-pressed="true" title="Beat: a short loop that sounds complete by itself">Beat</button>
+    <button type="button" data-kind="track" aria-pressed="false" title="Track: a longer piece built from saved beats with beat('Name')">Track</button>
+  </div>
   <input id="tags" placeholder="tags, comma separated" aria-label="Tags, comma separated" autocomplete="off">
   <button class="icon" id="save" aria-label="Save" title="Save (Cmd+S)"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0h8l2 2v8H0zM2 1v3h5V1zM2 6v3h6V6z" fill-rule="evenodd"/></svg></button>
-  <button class="icon" id="new" type="button" aria-label="New track" title="New track"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M4 0h2v4h4v2H6v4H4V6H0V4h4z"/></svg></button>
-  <input id="bars" placeholder="bars" aria-label="Bars to export, optional" title="Optional: which bars to export.&#10;Empty: a track's whole arrangement, or about 16 bars of a beat.&#10;32 exports the first 32 bars; 17-48 exports bars 17 through 48." autocomplete="off">
-  <button class="icon" id="export" type="button" aria-label="Export to a WAV file" title="Export: render this piece to a WAV file in your downloads folder"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M4 0h2v4h2.5L5 7.5 1.5 4H4zM0 8.5h10V10H0z"/></svg></button>
-  <input id="direction" placeholder="Remix direction (optional)" aria-label="Remix direction, optional" title="Optional: how the remix should differ, e.g. slower and emptier" autocomplete="off">
-  <button class="icon" id="remix" type="button" aria-label="Remix" title="Remix: have Claude write a variant of this as a new unsaved track"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 2h2.5L6 7h1.5V5.5L10 7.75 7.5 10V8.5H5.5L2 3.5H0zM0 7h2l1-1.4.9 1.3L2.5 8.5H0zM5.1 3.1L5.5 2.5h2V1L10 3.25 7.5 5.5V4H6z"/></svg></button>
-  <input id="words" placeholder="Words to make a beat from" aria-label="Words to make a beat from" title="Type a phrase or a line of lyrics, then press Enter.&#10;Each syllable becomes a note: stressed syllables land on the beat and sit higher.&#10;A comma is a short rest; ? ends high; a word in CAPITALS is emphasised.&#10;Press Enter again for another take." autocomplete="off">
-  <button class="icon" id="fromwords" type="button" aria-label="Make a beat from the words" title="Make a beat from the words (again for another take)"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 0h10v7H4L1 10V7H0z"/></svg></button>
-  <span id="msg" role="status"></span>
+  <button class="icon" id="new" type="button" aria-label="New piece" title="New piece"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M4 0h2v4h4v2H6v4H4V6H0V4h4z"/></svg></button>
+  <div id="tools" role="group" aria-label="Tools">
+    <button type="button" data-tool="export" aria-expanded="false" aria-controls="tool-export" title="Export: render this piece to a WAV file">Export</button>
+    <button type="button" data-tool="remix" aria-expanded="false" aria-controls="tool-remix" title="Remix: have Claude write a variation of this piece">Remix</button>
+    <button type="button" data-tool="compose" aria-expanded="false" aria-controls="tool-compose" title="Compose: have Claude arrange the beats you select into a track">Compose</button>
+    <button type="button" data-tool="words" aria-expanded="false" aria-controls="tool-words" title="Words: make a beat from a typed phrase">Words</button>
+  </div>
 </form>
+<!-- Tools: one row opens under the editor bar at a time, from the Export, Remix, Compose and Words buttons. -->
+<div class="tool" id="tool-export" hidden>
+  <label for="bars">Bars</label>
+  <input id="bars" placeholder="all" autocomplete="off">
+  <label for="loud">Loudness</label>
+  <select id="loud">
+    <option value="auto">Auto</option>
+    <option value="asis">As played</option>
+    <option value="-14">-14 LUFS, streaming</option>
+    <option value="-9">-9 LUFS, club</option>
+  </select>
+  <button class="go" id="export" type="button">Export to WAV</button>
+  <span class="info">
+    <button type="button" aria-label="How Export works" aria-describedby="help-export"><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6.25" fill="none" stroke="currentColor"/><path d="M6.4 6h1.2v4.4H6.4zM6.4 3.4h1.2v1.4H6.4z" fill="currentColor"/></svg></button>
+    <span class="help" role="tooltip" id="help-export">Bars: leave empty for a track's whole arrangement, or about 16 bars of a beat. 32 is the first 32 bars; 17-48 is bars 17 through 48. Loudness: Auto raises a piece faster than 110 BPM towards -9 LUFS, the loudness of released club music, as far as it goes without squeezing the sound hard, and leaves a slower one as played. Choosing -9 LUFS pushes it all the way. The file goes to your downloads folder.</span>
+  </span>
+</div>
+<div class="tool" id="tool-remix" hidden>
+  <label for="direction">Direction</label>
+  <input id="direction" placeholder="optional, e.g. slower and emptier" autocomplete="off">
+  <button class="go" id="remix" type="button">Remix</button>
+  <span class="info">
+    <button type="button" aria-label="How Remix works" aria-describedby="help-remix"><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6.25" fill="none" stroke="currentColor"/><path d="M6.4 6h1.2v4.4H6.4zM6.4 3.4h1.2v1.4H6.4z" fill="currentColor"/></svg></button>
+    <span class="help" role="tooltip" id="help-remix">Claude writes a variation of this piece and loads it as a new unsaved piece. It can take up to a minute.</span>
+  </span>
+</div>
+<div class="tool" id="tool-compose" hidden>
+  <label for="brief">Direction</label>
+  <input id="brief" placeholder="optional, e.g. slow build, about 3 minutes" autocomplete="off">
+  <button class="go" id="compose" type="button">Compose</button>
+  <span class="state" id="picked"></span>
+  <span class="info">
+    <button type="button" aria-label="How Compose works" aria-describedby="help-compose"><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6.25" fill="none" stroke="currentColor"/><path d="M6.4 6h1.2v4.4H6.4zM6.4 3.4h1.2v1.4H6.4z" fill="currentColor"/></svg></button>
+    <span class="help" role="tooltip" id="help-compose">Select one to eight beats in the list: opening this row shows a box beside each beat. Claude arranges them into a track that plays them by name, and loads it as a new unsaved piece. It can take up to a minute.</span>
+  </span>
+</div>
+<div class="tool" id="tool-words" hidden>
+  <label for="words">Words</label>
+  <input id="words" placeholder="a phrase or a line of lyrics" autocomplete="off">
+  <button class="go" id="fromwords" type="button">Make a beat</button>
+  <span class="info">
+    <button type="button" aria-label="How Words works" aria-describedby="help-words"><svg viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="6.25" fill="none" stroke="currentColor"/><path d="M6.4 6h1.2v4.4H6.4zM6.4 3.4h1.2v1.4H6.4z" fill="currentColor"/></svg></button>
+    <span class="help" role="tooltip" id="help-words">Each syllable becomes a note; stressed syllables land on the beat and sit higher. A comma is a short rest, ? ends high, and a word in CAPITALS is emphasised. Enter again for another take.</span>
+  </span>
+</div>
 <!-- Ctrl+Enter = play / re-evaluate, Ctrl+. = stop -->
 <div id="edwrap">
 <strudel-editor>
@@ -267,6 +459,7 @@ stack(
 -->
 </strudel-editor>
 </div>
+<div id="msg" role="status"></div>
 <section id="viz" aria-label="Now playing" hidden><div id="sections"></div><div id="beats"></div></section>
 </main>
 
@@ -274,6 +467,10 @@ stack(
 
 <script src="/words.js"></script>
 <script>
+// Everything here lives in its own scope. Strudel puts hundreds of functions on the page as
+// globals (each, pick, when ...) when a piece first plays; without this they would overwrite
+// functions of ours with the same name, and ours would hide theirs from the code in the editor.
+(() => {
   // The <strudel-editor> element exposes its editor once the library has set it up.
   const el = document.querySelector('strudel-editor');
   const ed = () => el.editor;
@@ -412,6 +609,7 @@ stack(
   // code adds a version; older versions stay and can be loaded back.
   const $ = (id) => document.getElementById(id);
   const starter = el.getAttribute('code');
+  let blank = starter; // what the editor holds when nothing has been written: the starter beat at first, nothing after New piece
   let tracks = [];
   let current = null; // { slug, version, code } of what was last loaded or saved
   let tryCode, patternOf; // set below, once the editor exists
@@ -423,7 +621,6 @@ stack(
   // It is recorded where the code is run (see repl.evaluate below) and cleared on stop.
   el.addEventListener('update', (e) => {
     if (!e.detail.started) { playing = null; showViz(null); }
-    $('now').textContent = playing?.name ?? '';
     render();
   });
 
@@ -436,23 +633,39 @@ stack(
     const d = new Date(v.replace(/T(\d\d)-(\d\d)-(\d\d)-(\d{3})Z/, 'T$1:$2:$3.$4Z'));
     return d.toLocaleString([], { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
   };
-  const parseTags = () => $('tags').value.split(',').map((t) => t.trim()).filter(Boolean);
+  // The tags box holds every tag except the kind (beat or track), which the picker sets.
+  const KINDS = ['beat', 'track'];
+  const parseTags = () => $('tags').value.split(',').map((t) => t.trim()).filter((t) => t && !KINDS.includes(t.toLowerCase()));
   const say = (text, isError, keep) => { // errors, and messages marked keep, stay until the next message
     $('msg').textContent = text; $('msg').dataset.error = String(!!isError);
     clearTimeout(say.t); if (!isError && !keep) say.t = setTimeout(() => $('msg').textContent = '', 4000);
   };
 
+  // Header: the name and facts of what is sounding or, while stopped, of what Play would start.
+  // The tempo of what is sounding is the one it really runs at; the key is read from saved code.
+  const showNow = () => {
+    const t = tracks.find((x) => x.slug === (playing ?? current)?.slug);
+    $('now').textContent = playing ? playing.name : $('name').value.trim() || (ed()?.code?.trim() ? 'Untitled' : '');
+    const elsewhere = playing && t && current?.slug !== t.slug;
+    $('now').disabled = !elsewhere;
+    $('now').title = elsewhere ? 'Open ' + t.name + ' in the editor' : playing ? 'Now playing' : 'Play starts this piece';
+    const cps = playing && ed()?.repl.scheduler.cps;
+    const bpm = cps ? Math.round(cps * 2400) / 10 : t?.facts?.bpm;
+    $('nowfacts').textContent = factLine({ bpm, key: t?.facts?.key });
+  };
+  $('now').onclick = () => { const t = playing && tracks.find((x) => x.slug === playing.slug); if (t) load(t, t.versions[0], true); };
+  $('name').addEventListener('input', showNow);
+
   const showDirty = () => {
     const code = ed()?.code ?? '';
-    document.body.dataset.dirty = String(current ? code !== current.code : code !== starter);
+    document.body.dataset.dirty = String(current ? code !== current.code : code !== blank);
   };
   el.addEventListener('update', showDirty); // fires as you type
 
   // ---- Organizing: groups, favorites, sort, rename, delete -------------------
-  // Groups come from the tags. Anything tagged "track" goes under Tracks. Every
-  // other item goes under its most specific style tag: the tag that the fewest
-  // other beats share, as long as at least one does. Tempo tags (128bpm) and the
-  // beat/track tags themselves are not styles.
+  // Groups come from the tags, and only beats are grouped. A beat goes under its
+  // most specific style tag: the tag that the fewest other beats share, as long as
+  // at least one does. Tempo tags (128bpm) and the beat/track tags are not styles.
   const ICON = {
     star: '<svg viewBox="-1 -1 12 12" aria-hidden="true"><path d="M5 0l1.5 3.4 3.5.4-2.6 2.5.7 3.7L5 8.2 1.9 10l.7-3.7L0 3.8l3.5-.4z"/></svg>',
     rename: '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M0 10V7.5l7-7L9.5 3l-7 7z"/></svg>',
@@ -464,6 +677,32 @@ stack(
   let groupNames = []; // the groups currently listed
   let renaming = null; // slug of the track whose name is being edited in the sidebar
   $('sort').value = store('sort') ?? 'newest';
+  $('loud').value = store('loud') ?? 'auto'; if (!$('loud').value) $('loud').value = 'auto';
+
+  // ---- Kind: every piece is a beat or a track ---------------------------------------
+  // The kind is stored as the tag "beat" or "track". The list shows one kind at a time
+  // (the Beats and Tracks tabs), and the picker beside the name sets the kind of the
+  // piece in the editor. Until a kind is picked, a new piece is taken for a track if
+  // its code uses arrange(...) or beat('...'), and for a beat otherwise.
+  const kindOf = (t) => t.tags.includes('track') ? 'track' : 'beat';
+  let listKind = store('kind') === 'track' ? 'track' : 'beat'; // the tab that is showing
+  let picked = []; // slugs of the selected pieces, in the order selected
+  let picking = false; // whether the list shows a box on each piece to select it
+  let listed = []; // the pieces the list shows now, those in collapsed groups included
+  const MAX_PICKED = 8; // the most beats one composition takes (server.js says the same)
+  let kind = null; // kind of the piece in the editor; null until loaded, saved or picked
+  const editorKind = () => kind ?? (/\b(arrange|beat)\(/.test((ed()?.code ?? '').replace(/\/\/.*$/gm, '')) ? 'track' : 'beat');
+  const showKind = () => { for (const b of $('kind').children) b.setAttribute('aria-pressed', String(b.dataset.kind === editorKind())); };
+  el.addEventListener('update', showKind); // fires as you type, so the guess follows the code
+  for (const b of $('kind').children) b.onclick = () => { kind = b.dataset.kind; showKind(); };
+  // Fill the tags box and the picker from a piece's tags.
+  const setTags = (tags) => {
+    kind = KINDS.find((k) => tags.includes(k)) ?? null;
+    $('tags').value = tags.filter((t) => !KINDS.includes(t)).join(', ');
+    showKind();
+  };
+  const showList = (k) => { listKind = k; store('kind', k); };
+  for (const b of $('kinds').children) b.onclick = () => { showList(b.dataset.kind); render(); };
 
   // Tempo comes from the code (see facts.js); an old 128bpm tag is only a fallback.
   const tempo = (t) => Number(t.facts?.bpm ?? t.tags.map((tag) => /^(\d+)bpm$/.exec(tag)?.[1]).find(Boolean) ?? Infinity);
@@ -511,11 +750,10 @@ stack(
   function groupOf() { // returns a function giving each item's group name
     const count = {};
     for (const t of tracks) if (!isTrack(t)) for (const tag of styleTags(t)) count[tag] = (count[tag] || 0) + 1;
-    return (t) => isTrack(t) ? 'tracks'
-      : styleTags(t).filter((tag) => count[tag] > 1).sort((a, b) => count[a] - count[b])[0] ?? 'other';
+    return (t) => styleTags(t).filter((tag) => count[tag] > 1).sort((a, b) => count[a] - count[b])[0] ?? 'other';
   }
 
-  function item(t) {
+  function item(t, groupTag) { // groupTag: the group it is listed under, if any
     const li = document.createElement('li');
     const isCurrent = current?.slug === t.slug;
     li.className = 'item' + (isCurrent ? ' current' : '') + (playing?.slug === t.slug ? ' playing' : '');
@@ -527,19 +765,56 @@ stack(
     b.children[0].textContent = t.name;
     b.children[1].textContent = factLine(t.facts);
     b.children[2].textContent = when(t.versions[0]) + (t.versions.length > 1 ? ' · ' + t.versions.length + ' versions' : '');
-    b.onclick = () => load(t, t.versions[0]);
+    b.onclick = (e) => {
+      if (e.metaKey || e.ctrlKey) return pick(t, !picked.includes(t.slug)); // Cmd-click selects
+      load(t, t.versions[0]);
+    };
     const star = document.createElement('button');
     star.className = 'star'; star.innerHTML = ICON.star;
     star.setAttribute('aria-pressed', String(t.favorite));
     star.title = t.favorite ? 'Remove from favorites' : 'Add to favorites';
     star.setAttribute('aria-label', star.title + ': ' + t.name);
     star.onclick = () => change(t, { favorite: !t.favorite });
+    const box = document.createElement('input'); // shown while selecting is on
+    box.type = 'checkbox'; box.className = 'pick'; box.checked = picked.includes(t.slug); box.dataset.slug = t.slug;
+    box.title = 'Select'; box.setAttribute('aria-label', 'Select ' + t.name);
+    box.onchange = () => pick(t, box.checked);
+    row.append(box);
     row.append(b, star);
     li.append(row);
-    if (t.tags.length) {
+    // Links: the beats this piece uses, and the tracks that use it.
+    const users = tracks.filter((x) => x.uses.includes(t.slug));
+    if (t.uses.length || users.length) {
+      const links = document.createElement('div');
+      links.className = 'links';
+      const line = (label, pieces) => {
+        const div = document.createElement('div');
+        div.append(label + ' ');
+        pieces.forEach((p, i) => {
+          if (i) div.append(' · ');
+          if (typeof p === 'string') { // a beat that is named in the code but not saved
+            const gone = document.createElement('span');
+            gone.className = 'missing'; gone.textContent = p; gone.title = 'No saved piece has this name';
+            return div.append(gone);
+          }
+          const lb = document.createElement('button');
+          lb.textContent = p.name; lb.title = 'Open ' + p.name;
+          lb.onclick = () => load(p, p.versions[0], true);
+          div.append(lb);
+        });
+        links.append(div);
+      };
+      if (t.uses.length) line('Uses', t.uses.map((slug) => tracks.find((x) => x.slug === slug) ?? slug));
+      if (users.length) line('Used in', users);
+      li.append(links);
+    }
+    // Tags the row already shows are left out: the kind (the tab says it), the group the
+    // piece is listed under, and a tempo tag that agrees with the tempo read from the code.
+    const chips = t.tags.filter((tag) => !KINDS.includes(tag) && tag !== groupTag && !(/^\d+bpm$/.test(tag) && parseInt(tag) === Number(t.facts?.bpm)));
+    if (chips.length) {
       const tags = document.createElement('div');
       tags.className = 'tags';
-      tags.append(...t.tags.map((tag) => {
+      tags.append(...chips.map((tag) => {
         const tb = document.createElement('button');
         tb.textContent = tag; tb.title = 'Show everything tagged ' + tag;
         tb.onclick = () => { $('filter').value = tag; render(); };
@@ -587,22 +862,125 @@ stack(
     return li;
   }
 
+  // ---- Selecting pieces, to do something to all of them -------------------------------
+  // Selecting is on while the button beside the filter is lit: each piece then has a box,
+  // and the selection bar above the list has the things that can be done to the selected
+  // ones. Opening the Compose row or Cmd-clicking a piece turns it on; turning it off, or
+  // a finished composition, clears the selection. The selection spans both tabs.
+  const pickedPieces = () => picked.map((slug) => tracks.find((t) => t.slug === slug));
+  const pickedBeats = () => pickedPieces().filter((t) => kindOf(t) === 'beat'); // what Compose uses
+  // Show what is selected, in the selection bar and the Compose row. Pieces that are gone drop out.
+  function showPicked() {
+    picked = picked.filter((slug) => tracks.some((t) => t.slug === slug));
+    const beats = pickedBeats().map((t) => t.name);
+    $('picked').textContent = beats.length ? `${beats.length} selected: ${beats.join(', ')}` : 'No beats selected';
+    $('bulk').hidden = !picking;
+    $('bulkcount').textContent = picked.length + ' selected';
+    $('bulkcount').title = pickedPieces().map((t) => t.name).join(', ');
+    $('bulkall').textContent = listed.length && listed.every((t) => picked.includes(t.slug)) ? 'None' : 'All';
+    for (const b of $('bulk').querySelectorAll('[data-bulk]')) b.disabled = !(b.dataset.bulk === 'compose' ? beats : picked).length;
+    for (const box of $('list').querySelectorAll('input.pick')) box.checked = picked.includes(box.dataset.slug);
+  }
+  function setPicking(on) {
+    if (on === picking) return;
+    picking = on;
+    if (on) document.body.dataset.picking = 'true'; else { delete document.body.dataset.picking; picked = []; showBulkTag(false); }
+    $('pick').setAttribute('aria-pressed', String(on));
+    showPicked();
+  }
+  // Select or deselect one piece.
+  function pick(t, on) {
+    picked = picked.filter((slug) => slug !== t.slug);
+    if (on) picked.push(t.slug);
+    if (picking) showPicked(); else setPicking(true);
+  }
+  $('pick').onclick = () => setPicking(!picking);
+  $('bulkdone').onclick = () => setPicking(false);
+  // All selects everything listed (so a filter narrows it); once it all is, it deselects it.
+  $('bulkall').onclick = () => {
+    const slugs = listed.map((t) => t.slug), all = slugs.every((slug) => picked.includes(slug));
+    picked = all ? picked.filter((slug) => !slugs.includes(slug)) : [...new Set([...picked, ...slugs])];
+    showPicked();
+  };
+  const showBulkTag = (on) => {
+    $('bulktag').hidden = !on; $('bulk').querySelector('[data-bulk="tag"]').setAttribute('aria-expanded', String(on));
+    if (on) $('bulktag').focus(); else $('bulktag').value = '';
+  };
+  const count = (n) => n + (n === 1 ? ' piece' : ' pieces');
+  // Do one thing to each piece, then say how it went: done is the message if all went well.
+  async function each(pieces, act, done) {
+    const results = await Promise.allSettled(pieces.map(act));
+    const failed = results.flatMap((r, i) => r.status === 'rejected' ? [pieces[i].name + ': ' + r.reason.message] : []);
+    await refresh().catch(() => {});
+    if (failed.length) say(`${failed.length} of ${count(pieces.length)} failed. ${failed.join('; ')}`, true); else say(done);
+  }
+  const patch = (t, body) => api('/api/tracks/' + t.slug, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const bulk = {
+    tag: () => showBulkTag($('bulktag').hidden),
+    star: () => {
+      const pieces = pickedPieces(), favorite = !pieces.every((t) => t.favorite);
+      return each(pieces, (t) => patch(t, { favorite }), favorite ? `Added ${count(pieces.length)} to favorites.` : `Removed ${count(pieces.length)} from favorites.`);
+    },
+    compose: () => showTool('compose'),
+    delete: async () => {
+      const pieces = pickedPieces(), going = new Set(picked);
+      // Tracks that stay behind but use one of these will stop working.
+      const broken = tracks.filter((x) => !going.has(x.slug) && x.uses.some((slug) => going.has(slug))).map((x) => x.name);
+      const warn = broken.length ? `\n\n${broken.join(', ')} ${broken.length > 1 ? 'use' : 'uses'} them and will stop working.` : '';
+      if (!confirm(`Delete ${count(pieces.length)} and all their versions?\n\n${pieces.map((t) => t.name).join(', ')}${warn}`)) return;
+      await each(pieces, async (t) => {
+        await api('/api/tracks/' + t.slug, { method: 'DELETE' });
+        if (current?.slug === t.slug) { current = null; showDirty(); } // the code stays in the editor, unsaved
+      }, `Deleted ${count(pieces.length)}. They are in tracks/.trash if you want them back.`);
+    },
+  };
+  for (const b of $('bulk').querySelectorAll('[data-bulk]')) b.onclick = () => bulk[b.dataset.bulk]();
+  // Tag box: "dark, -house" adds dark and removes house. The kind is not a tag to set here.
+  $('bulktag').onkeydown = async (e) => {
+    if (e.key === 'Escape') return showBulkTag(false);
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    const typed = $('bulktag').value.split(',').map((w) => w.trim()).filter(Boolean);
+    const tagsOf = (words) => words.map(slugify).filter((tag) => tag && !KINDS.includes(tag));
+    const add = tagsOf(typed.filter((w) => !w.startsWith('-'))), drop = tagsOf(typed.filter((w) => w.startsWith('-')));
+    if (!picked.length) return say('Select some pieces first.');
+    if (!add.length && !drop.length) return say('Type a tag to add, or -tag to remove one.');
+    const pieces = pickedPieces();
+    const apply = (tags) => [...new Set([...tags.filter((tag) => !drop.includes(slugify(tag))), ...add])];
+    showBulkTag(false);
+    await each(pieces, async (t) => {
+      await patch(t, { tags: apply(t.tags) });
+      if (current?.slug === t.slug) $('tags').value = apply(parseTags()).join(', '); // or the next save would undo it
+    }, `${[add.length && 'Added ' + add.join(', '), drop.length && 'Removed ' + drop.join(', ')].filter(Boolean).join('. ')} on ${count(pieces.length)}.`);
+  };
+
   function render() {
+    showNow();
     if (renaming && document.activeElement?.id === 'rename') return; // do not rebuild the list under a name being typed
     const q = $('filter').value.trim().toLowerCase();
     const searching = !!q || favsOnly;
     const words = q.split(/\s+/).filter(Boolean);
-    const shown = tracks.filter((t) => (!favsOnly || t.favorite) && words.every((w) => wordMatch(t, w)));
-    const group = groupOf();
+    const matches = tracks.filter((t) => (!favsOnly || t.favorite) && words.every((w) => wordMatch(t, w)));
+    const shown = listed = matches.filter((t) => kindOf(t) === listKind);
+    // Each tab says how many of its kind match, and which one holds the piece that is sounding.
+    const playingKind = playing && tracks.find((t) => t.slug === playing.slug);
+    for (const b of $('kinds').children) {
+      b.setAttribute('aria-pressed', String(b.dataset.kind === listKind));
+      b.children[1].textContent = matches.filter((t) => kindOf(t) === b.dataset.kind).length;
+      b.classList.toggle('playing', b.dataset.kind !== listKind && !!playingKind && kindOf(playingKind) === b.dataset.kind);
+    }
+    const flat = listKind === 'track'; // tracks are one plain list; beats are grouped by style
+    const group = flat ? () => 'tracks' : groupOf();
     const groups = new Map();
     for (const t of shown) { const k = group(t); groups.set(k, [...(groups.get(k) ?? []), t]); }
-    // Tracks first, then the styles by name, then anything left over.
-    const rank = (k) => k === 'tracks' ? 0 : k === 'other' ? 2 : 1;
+    // The styles by name, then anything left over.
+    const rank = (k) => k === 'other' ? 1 : 0;
     const names = [...groups.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
     $('list').replaceChildren(...names.map((k) => {
       const items = groups.get(k).sort((a, b) => b.favorite - a.favorite || sorters[$('sort').value](a, b)); // favorites lead each group
-      const open = searching || !collapsed.has(k); // a filter opens every group so matches are never hidden
+      const open = flat || searching || !collapsed.has(k); // a filter opens every group so matches are never hidden
       const sec = document.createElement('section');
+      if (flat) { const ul = document.createElement('ul'); ul.append(...items.map((t) => item(t))); sec.append(ul); return sec; }
       const head = document.createElement('button');
       head.className = 'group' + (!open && items.some((t) => t.slug === playing?.slug) ? ' playing' : '');
       head.setAttribute('aria-expanded', String(open));
@@ -612,21 +990,28 @@ stack(
       head.children[2].textContent = items.length;
       head.onclick = () => { collapsed.has(k) ? collapsed.delete(k) : collapsed.add(k); store('collapsed', [...collapsed]); render(); };
       sec.append(head);
-      if (open) { const ul = document.createElement('ul'); ul.append(...items.map(item)); sec.append(ul); }
+      if (open) { const ul = document.createElement('ul'); ul.append(...items.map((t) => item(t, k))); sec.append(ul); }
       return sec;
     }));
+    showPicked();
     $('favs').setAttribute('aria-pressed', String(favsOnly));
     // One button for every group: collapses them all, or expands them all if none is open.
-    groupNames = names;
+    groupNames = flat ? [] : names;
     const anyOpen = names.some((k) => !collapsed.has(k));
     $('all').children[0].textContent = anyOpen ? '−' : '+';
     $('all').children[2].textContent = shown.length;
-    $('all').hidden = !tracks.length;
+    $('all').hidden = !shown.length || flat;
     $('all').title = anyOpen ? 'Collapse all groups' : 'Expand all groups';
     $('all').setAttribute('aria-label', $('all').title);
     $('all').disabled = searching; // a filter already opens everything
     $('empty').hidden = shown.length > 0;
-    if (!shown.length) $('empty').textContent = !tracks.length ? 'No saved tracks yet. Name this one and press save.' : favsOnly && !q ? 'No favorites yet. Star one to see it here.' : 'Nothing matches.';
+    const plural = listKind + 's', other = matches.length - shown.length;
+    if (!shown.length) $('empty').textContent = !tracks.length ? 'No saved pieces yet. Name this one and press save.'
+      : other && searching ? `No ${plural} match. ${other} ${other > 1 ? (flat ? 'beats match' : 'tracks match') : (flat ? 'beat matches' : 'track matches')}.`
+      : favsOnly && !q ? `No favorite ${plural} yet. Star one to see it here.`
+      : !searching && flat ? "No tracks yet. A track is built from saved beats with beat('Name')."
+      : !searching ? 'No beats yet.'
+      : 'Nothing matches.';
   }
 
   // Rename or favorite a track. A rename keeps every version; other tracks that
@@ -639,7 +1024,7 @@ stack(
         method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(patch),
       })).json();
       if (current?.slug === t.slug) { current.slug = u.slug; if ($('name').value.trim() === t.name) $('name').value = u.name; }
-      if (playing?.slug === t.slug) { playing = { slug: u.slug, name: u.name }; $('now').textContent = u.name; }
+      if (playing?.slug === t.slug) { playing = { slug: u.slug, name: u.name }; }
       if (patch.name !== undefined) {
         if (u.slug !== t.slug && users.length) say(`Renamed. ${users.join(', ')} still ${users.length > 1 ? 'use' : 'uses'} beat('${t.name}'); change that to '${u.name}'.`, true);
         else say('Renamed.');
@@ -673,37 +1058,68 @@ stack(
     render();
   }
 
-  async function load(track, version) {
+  // reveal: also switch the list to the tab that holds the piece, for when it was opened from a link.
+  async function load(track, version, reveal) {
     if (document.body.dataset.dirty === 'true' && !confirm('Discard unsaved changes?')) return;
-    const code = await (await api(`/api/tracks/${track.slug}/${version}`)).text();
+    let code;
+    try { code = await (await api(`/api/tracks/${track.slug}/${version}`)).text(); }
+    catch (err) { return say(`Could not open ${track.name}: ${err.message}`, true); }
     ed().setCode(code);
     $('name').value = track.name;
-    $('tags').value = track.tags.join(', ');
+    setTags(track.tags);
     // Loading an older version leaves the latest as the saved baseline, so saving restores it as a new version.
     current = { slug: track.slug, version, code };
+    if (reveal) { // show its tab, open its group, and bring its row into view
+      showList(kindOf(track));
+      if (kindOf(track) === 'beat' && collapsed.delete(groupOf()(track))) store('collapsed', [...collapsed]);
+    }
     showDirty(); render();
+    if (reveal) document.querySelector('#list li.current')?.scrollIntoView({ block: 'nearest' });
   }
 
   $('track').onsubmit = async (e) => {
     e.preventDefault();
-    if (!$('name').value.trim()) { $('name').focus(); return say('Give the track a name first.'); }
+    if (!$('name').value.trim()) { $('name').focus(); return say('Give it a name first.'); }
     try {
       const code = ed().code;
       const t = await (await api('/api/tracks', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name: $('name').value, tags: parseTags(), code }),
+        body: JSON.stringify({ name: $('name').value, tags: [editorKind(), ...parseTags()], code }),
       })).json();
       current = { slug: t.slug, version: t.versions[0], code };
+      kind = kindOf(t); showKind(); showList(kind); // the saved piece is listed under its own tab
       say('Saved.');
       showDirty(); await refresh();
-    } catch (err) { say('Could not save: ' + err.message); }
+    } catch (err) { say('Could not save: ' + err.message, true); }
   };
   addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); $('track').requestSubmit(); }
   });
+  // Enter in a box does that box's own job: the bars box exports, the direction boxes remix
+  // and compose (and the words box makes a beat, see Words below). Only the name and tags
+  // boxes save. Enter does nothing while that job is already running.
+  for (const [box, button, running] of [['bars', 'export', 'exporting'], ['direction', 'remix', 'remixing'], ['brief', 'compose', 'composing']]) {
+    $(box).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!document.body.dataset[running]) $(button).click(); } });
+  }
+  // Tools: each button at the end of the editor bar opens its row under the bar and puts
+  // the cursor in its box. Pressing it again, or Escape inside the row, closes it.
+  // Opening the Compose row also turns to the beats, with selecting on so they show their boxes.
+  const showTool = (name) => {
+    if (name === 'compose') { if (listKind !== 'beat') { showList('beat'); render(); } setPicking(true); }
+    for (const b of $('tools').children) {
+      const open = b.dataset.tool === name;
+      b.setAttribute('aria-expanded', String(open));
+      $('tool-' + b.dataset.tool).hidden = !open;
+    }
+    if (name) $('tool-' + name).querySelector('input').focus();
+  };
+  for (const b of $('tools').children) {
+    b.onclick = () => showTool(b.getAttribute('aria-expanded') === 'true' ? null : b.dataset.tool);
+    $('tool-' + b.dataset.tool).addEventListener('keydown', (e) => { if (e.key === 'Escape') { showTool(null); b.focus(); } });
+  }
   $('new').onclick = () => {
     if (document.body.dataset.dirty === 'true' && !confirm('Discard unsaved changes?')) return;
-    ed().setCode(starter); $('name').value = ''; $('tags').value = '';
+    blank = ''; ed().setCode(''); $('name').value = ''; setTags([]);
     current = null; showDirty(); render(); $('name').focus();
   };
   $('filter').oninput = render;
@@ -786,7 +1202,7 @@ stack(
       let pat;
       try { pat = await run(code, ...rest); } finally { globalThis.arrange = realArrange; }
       if (pat && rest[0] !== false) { // it ran, so it is what is sounding
-        playing = identity; $('now').textContent = identity.name; render();
+        playing = identity; render();
         showViz(sections);
       }
       return pat;
@@ -828,12 +1244,23 @@ stack(
   // or null); showViz(null) with nothing loaded hides it. drawViz then runs every
   // frame: it asks the playing pattern which events are sounding at this instant and
   // outlines the places in each beat's code that they came from.
+  let head = null; // what is sounding, for the position in the header: { base: its pattern, offset: bars jumped, total: bars in it }
+  // How many bars a beat takes to come round again: the shortest of 1, 2, 4 ... 32 bars
+  // after which the same notes repeat. A beat with chance in it never repeats exactly.
+  const loopBars = (pat) => {
+    const sig = (a, b) => pat.queryArc(a, b).filter((h) => h.hasOnset()).map((h) => (h.whole.begin - a).toFixed(4) + JSON.stringify(h.value)).sort().join('|');
+    try { for (const n of [1, 2, 4, 8, 16, 32]) if (sig(0, n) === sig(n, 2 * n)) return n; } catch {}
+    return 16;
+  };
   let viz = null; // { sections: [{ el, fill, len, start, bars, slugs }], total, cards: Map(slug -> { el, spans, lit }) }
   const clock = (sec) => { sec = Math.max(0, Math.floor(sec)); const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), s = String(sec % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`; };
   function showViz(sections) {
     const valid = Array.isArray(sections) && sections.length > 1 && sections.every((s) => Array.isArray(s) && typeof s[0] === 'number' && s[0] > 0 && s[1] instanceof Pattern);
+    const base = playing && ed().repl.scheduler.pattern;
+    head = base ? { base, offset: 0, total: valid ? sections.reduce((n, s) => n + s[0], 0) : loopBars(base) } : null;
+    showSeek(valid ? sections.map((s) => s[0]) : []);
     if (!playing || (!beatInfo.size && !valid)) { viz = null; $('viz').hidden = true; return; }
-    viz = { sections: [], total: 0, cards: new Map(), base: ed().repl.scheduler.pattern, offset: 0 };
+    viz = { sections: [], total: 0, cards: new Map() };
     if (valid) for (const [bars, pat] of sections) {
       // Which beats sound in this section: look at the events of its first few bars.
       const slugs = new Set();
@@ -843,7 +1270,7 @@ stack(
       el.innerHTML = '<span class="what"></span><span class="len"></span><span class="fill"></span>';
       el.children[0].textContent = [...slugs].map((s) => beatInfo.get(s)?.name ?? s).join(' + ') || 'Section ' + (viz.sections.length + 1);
       el.title = 'Jump to ' + el.children[0].textContent + ' (' + bars + ' bars)';
-      const sect = { el, len: el.children[1], fill: el.children[2], start: viz.total, bars, slugs };
+      const sect = { name: el.children[0].textContent, el, len: el.children[1], fill: el.children[2], start: viz.total, bars, slugs };
       el.onclick = () => jumpTo(sect);
       viz.sections.push(sect);
       viz.total += bars;
@@ -853,7 +1280,7 @@ stack(
       el.className = 'beatcard idle';
       const head = document.createElement('button');
       head.textContent = b.name; head.title = 'Open ' + b.name + ' in the editor';
-      head.onclick = () => { const t = tracks.find((x) => x.slug === b.slug); if (t) load(t, t.versions[0]); };
+      head.onclick = () => { const t = tracks.find((x) => x.slug === b.slug); if (t) load(t, t.versions[0], true); };
       // The beat's code, with each "..." step in its own span so it can be outlined.
       const pre = document.createElement('pre'), spans = new Map();
       let pos = 0;
@@ -872,20 +1299,50 @@ stack(
     $('beats').replaceChildren(...[...viz.cards.values()].map((c) => c.el));
     $('viz').hidden = false;
   }
-  // Jump to the start of a section. Strudel's clock cannot be moved, so the track is
+  // Get the position bar in the header ready for a piece, or empty it when nothing plays.
+  // bars: the length of each section, marked along the bar.
+  function showSeek(bars) {
+    $('pos').disabled = !head; $('pos').max = head?.total ?? 1; $('pos').value = 0;
+    $('pos').title = head ? 'Click to jump to a bar' : '';
+    $('seek').style.setProperty('--p', '0%');
+    $('where').children[0].textContent = $('where').children[1].textContent = '';
+    for (const i of $('seek').querySelectorAll('i')) i.remove();
+    let at = 0;
+    for (const n of bars.slice(0, -1)) { at += n; const i = document.createElement('i'); i.style.left = at / head.total * 100 + '%'; $('seek').append(i); }
+  }
+  let seeking = false; // while the position bar is held, it shows where you would land
+  $('pos').onpointerdown = () => { seeking = true; };
+  $('pos').oninput = () => { if (seeking && head) showPos(Number($('pos').value)); };
+  $('pos').onchange = () => { seeking = false; if (head) jumpTo({ start: Math.min(Number($('pos').value), head.total - 1) }); };
+  for (const ev of ['pointerup', 'pointercancel']) $('pos').addEventListener(ev, () => setTimeout(() => { seeking = false; })); // after change, if there is one
+  // Show a position, in bars from the start, in the header.
+  function showPos(pos) {
+    const cps = ed().repl.scheduler.cps;
+    $('seek').style.setProperty('--p', (pos / head.total * 100).toFixed(2) + '%');
+    const section = viz?.total ? viz.sections.findLast((s) => s.start <= pos) : null;
+    const set = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+    const bar = `Bar ${Math.min(Math.floor(pos) + 1, head.total)} / ${head.total}`;
+    set($('where').children[0], section ? section.name + ' · ' : '');
+    set($('where').children[1], `${bar} · ${clock(pos / cps)} / ${clock(head.total / cps)}`);
+    if ($('pos').getAttribute('aria-valuetext') !== bar) $('pos').setAttribute('aria-valuetext', bar);
+  }
+  // Jump to the start of a section, or to any bar. Strudel's clock cannot be moved, so the track is
   // shifted against it instead: what plays from now on is the track as it would sound
   // that many bars earlier or later. Pressing Stop, or running the code again, undoes it.
   function jumpTo(sect) {
     const sched = ed()?.repl.scheduler;
-    if (!viz || !sched?.started) return;
-    viz.offset = sect.start - sched.now();
-    sched.setPattern(viz.base.early(viz.offset));
+    if (!head || !sched?.started) return;
+    head.offset = sect.start - sched.now();
+    sched.setPattern(head.base.early(head.offset));
   }
   function drawViz() {
     requestAnimationFrame(drawViz);
     const sched = ed()?.repl.scheduler;
-    if (!viz || document.hidden || !sched?.started || !sched.pattern) return;
+    if (!head || document.hidden || !sched?.started || !sched.pattern) return;
     const t = sched.now(); // position in bars since Play
+    const at = (((t + head.offset) % head.total) + head.total) % head.total; // and within the piece, which starts over at its end
+    if (!seeking) { $('pos').value = Math.floor(at); showPos(at); }
+    if (!viz) return;
     let haps = [];
     try { haps = sched.pattern.queryArc(t, t); } catch {}
     const lit = new Map(); // slug -> the code positions sounding now
@@ -898,7 +1355,7 @@ stack(
     // The current section, and how far through it the track is.
     let section = null;
     if (viz.total) {
-      const pos = (((t + viz.offset) % viz.total) + viz.total) % viz.total;
+      const pos = at;
       section = viz.sections.findLast((s) => s.start <= pos) ?? viz.sections[0];
       for (const s of viz.sections) {
         s.el.classList.toggle('on', s === section);
@@ -921,32 +1378,104 @@ stack(
   }
   requestAnimationFrame(drawViz);
 
-  // ---- Remix: ask Claude (through server.js) for a variant of what is in the editor ----
-  // The result is run silently first; if it fails, it goes back once with the error.
-  // It lands in the editor as a new unsaved track. Nothing is saved or played for you.
-  $('remix').onclick = async () => {
-    const name = $('name').value.trim() || 'Untitled', code = ed().code, tags = parseTags();
-    const ask = (extra) => api('/api/remix', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, code, direction: $('direction').value.trim(), ...extra }),
+  // ---- Remix and Compose: ask Claude (through server.js) to write a piece -------------
+  // Remix writes a variant of what is in the editor; Compose arranges the selected beats
+  // into a track. Either way the result is run silently first; if it fails, it goes back
+  // once with the error. It lands in the editor as a new unsaved piece. Nothing is saved
+  // or played for you. Only one of the two runs at a time. While it does, the status line
+  // says what is happening and counts the time, and the tool's button reads Cancel:
+  // pressing it drops the request.
+  let stopClaude = null; // set while Claude is writing: call it to cancel
+  // For the start of a button's handler: true if Claude is already at work. Pressing the
+  // button of the job that is running cancels it.
+  const busy = (running) => {
+    if (!stopClaude) return false;
+    if (document.body.dataset[running]) stopClaude(); else say('Claude is already writing something. Wait for it, or cancel it.');
+    return true;
+  };
+  // Ask for a piece and test it. Gives { code, error } (error: what is still wrong with
+  // it, or null), or null if it was cancelled or failed; the status line then says why.
+  const askClaude = async ({ button, running, path, body, doing }) => {
+    const ctl = new AbortController();
+    stopClaude = () => ctl.abort();
+    const ask = (extra) => api(path, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: ctl.signal,
+      body: JSON.stringify({ ...body, ...extra }),
     }).then((r) => r.json());
-    $('remix').disabled = true; document.body.dataset.remixing = 'true';
+    const began = Date.now(), idle = $(button).textContent;
+    const tick = () => { const s = Math.floor((Date.now() - began) / 1000); $('msg').dataset.elapsed = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+    const timer = setInterval(tick, 1000);
+    $(button).textContent = 'Cancel'; document.body.dataset[running] = 'true';
     try {
-      say('Remixing ' + name + '… this can take up to a minute.', false, true);
+      say(doing + ': Claude is writing it. This can take up to a minute.', false, true); tick();
       let out = await ask();
+      say(doing + ': checking that it runs.', false, true);
       let error = await tryCode(out.code);
-      if (error) { say('The first try had an error; asking for a fix…', false, true); const first = out.code; out = await ask({ previous: first, error }); error = await tryCode(out.code); }
-      if (ed().code !== code && !confirm('The editor changed while the remix was being written. Replace it with the remix?')) return say('Remix discarded.');
-      let n = 1, fresh;
-      do { fresh = name + ' remix' + (n > 1 ? ' ' + n : ''); n++; } while (tracks.some((t) => t.slug === slugify(fresh)));
-      ed().setCode(out.code);
-      $('name').value = fresh;
-      $('tags').value = [...new Set([...tags, 'remix'])].join(', ');
-      current = null; showDirty(); render();
-      if (error) say('The remix still has an error: ' + error, true);
-      else say('Remix ready. Press play to hear it, save to keep it.');
-    } catch (err) { say(err.message, true); }
-    finally { $('remix').disabled = false; delete document.body.dataset.remixing; }
+      if (error) {
+        say(doing + ': the first try had an error, so Claude is fixing it.', false, true);
+        out = await ask({ previous: out.code, error }); error = await tryCode(out.code);
+      }
+      ctl.signal.throwIfAborted(); // cancelled while the piece was being checked
+      return { code: out.code, error };
+    } catch (err) {
+      if (ctl.signal.aborted) say('Cancelled. The piece in the editor is unchanged.');
+      else say(err.message, true);
+      return null;
+    } finally {
+      clearInterval(timer); delete $('msg').dataset.elapsed;
+      stopClaude = null; $(button).textContent = idle; delete document.body.dataset[running];
+    }
+  };
+  $('remix').onclick = async () => {
+    if (busy('remixing')) return;
+    const name = $('name').value.trim() || 'Untitled', code = ed().code, tags = parseTags();
+    const got = await askClaude({ button: 'remix', running: 'remixing', path: '/api/remix', body: { name, code, direction: $('direction').value.trim() }, doing: 'Remixing ' + name });
+    if (!got) return;
+    if (ed().code !== code && !confirm('The editor changed while the remix was being written. Replace it with the remix?')) return say('Remix discarded.');
+    let n = 1, fresh;
+    do { fresh = name + ' remix' + (n > 1 ? ' ' + n : ''); n++; } while (tracks.some((t) => t.slug === slugify(fresh)));
+    ed().setCode(got.code);
+    $('name').value = fresh;
+    $('tags').value = [...new Set([...tags, 'remix'])].join(', ');
+    current = null; showDirty(); render();
+    if (got.error) say('The remix still has an error: ' + got.error, true);
+    else say('Remix ready. Press play to hear it, save to keep it.');
+  };
+  // Compose sends the latest saved version of each selected beat. The track that comes back
+  // uses them with beat('Name'), so it follows the beats when they are edited later.
+  $('compose').onclick = async () => {
+    if (busy('composing')) return;
+    showPicked();
+    const chosen = pickedBeats();
+    if (!chosen.length) return say('Select the beats to use first. Each beat in the list has a box.');
+    if (chosen.length > MAX_PICKED) return say(`That is ${chosen.length} beats. One track takes ${MAX_PICKED} at most.`, true);
+    if (document.body.dataset.dirty === 'true' && !confirm('The new track will replace what is in the editor. Discard unsaved changes?')) return;
+    const before = ed().code;
+    let sent;
+    try {
+      sent = await Promise.all(chosen.map(async (t) => ({ name: t.name, facts: factLine(t.facts), code: await (await api(`/api/tracks/${t.slug}/${t.versions[0]}`)).text() })));
+    } catch (err) { return say(err.message, true); }
+    const got = await askClaude({
+      button: 'compose', running: 'composing', path: '/api/compose', body: { beats: sent, direction: $('brief').value.trim() },
+      doing: `Composing a track from ${chosen.length > 1 ? chosen.length + ' beats' : chosen[0].name}`,
+    });
+    if (!got) return;
+    if (ed().code !== before && !confirm('The editor changed while the track was being written. Replace it with the track?')) return say('Track discarded.');
+    // The first line of the reply names the track ("// name: Storm surge"); it is taken out of the code.
+    const named = /^\s*\/\/\s*name:[ \t]*(.*)\n+/i.exec(got.code);
+    const base = named?.[1].trim().slice(0, 60) || chosen.slice(0, 2).map((t) => t.name).join(' x ') + (chosen.length > 2 ? ' and more' : '');
+    let name = base;
+    for (let n = 2; tracks.some((t) => t.slug === slugify(name)); n++) name = base + ' ' + n;
+    // It keeps the style tags that every one of its beats has.
+    const own = (tag) => !KINDS.includes(tag) && !/^\d+bpm$/.test(tag) && !['remix', 'words', 'composed'].includes(tag);
+    const shared = chosen[0].tags.filter((tag) => own(tag) && chosen.every((t) => t.tags.includes(tag)));
+    ed().setCode(named ? got.code.slice(named[0].length) : got.code);
+    $('name').value = name;
+    setTags(['track', ...shared, 'composed']);
+    current = null; showDirty();
+    setPicking(false); render(); // the beats are used: clear the selection
+    if (got.error) say('The track still has an error: ' + got.error, true);
+    else say('Track ready. Press play to hear it, save to keep it.');
   };
   // ---- Words: make a beat from a typed phrase (words.js; nothing leaves this machine) ----
   // Each syllable becomes a note of the lead. The beat lands in the editor as a new
@@ -966,7 +1495,7 @@ stack(
         if (last?.text !== text) for (let n = 2; tracks.some((t) => t.slug === slugify(name)); n++) name = out.name + ' ' + n;
         ed().setCode(out.code);
         $('name').value = name;
-        $('tags').value = out.tags.join(', ');
+        setTags(out.tags);
         last = { text, take: out.take, code: out.code, name };
         current = null; showDirty(); render();
         if (error) say('The beat has an error: ' + error, true);
@@ -974,9 +1503,122 @@ stack(
       } catch (err) { say(err.message, true); }
     };
     $('fromwords').onclick = make;
-    // Enter in the words box makes the beat (in the other boxes of this bar it saves).
+    // Enter in the words box makes the beat.
     $('words').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); make(); } });
   }
+
+  // ---- Master: bring an exported file up to a chosen loudness --------------------------
+  // Released music is much louder than what comes out of Strudel: its peaks are held
+  // down so that everything else can come up. master() does the same to a rendered WAV.
+  // It measures how loud the file is, in LUFS, the measure streaming services and
+  // loudness meters use (ITU-R BS.1770), turns it up by the difference to the target,
+  // and limits the peaks that no longer fit, the same way the limiter above does.
+  // Limiting takes a little loudness away again, so it measures and adjusts a few times.
+  // The more it has to raise a piece, the harder the limiter works and the more the
+  // sound is squeezed; the status line says how much, so it can be judged by ear.
+  const master = (() => {
+    const CEILING = 0.95, LOOKAHEAD = 0.005, RELEASE = 0.12, MOST = 15; // as the limiter; most dB it will raise a piece
+    // LUFS of the whole file. Each channel goes through two filters that weigh the sound
+    // the way hearing does (K-weighting); the power is taken over 0.4 s blocks, 0.1 s
+    // apart; blocks of near silence and blocks far below the rest are left out.
+    const loudness = (chans, rate) => {
+      const filters = () => {
+        let K = Math.tan(Math.PI * 1681.974450955533 / rate);
+        const Q = 0.7071752369554196, Vh = 10 ** (3.999843853973347 / 20), Vb = Vh ** 0.4996667741545416;
+        let a0 = 1 + K / Q + K * K;
+        const shelf = [(Vh + Vb * K / Q + K * K) / a0, 2 * (K * K - Vh) / a0, (Vh - Vb * K / Q + K * K) / a0, 2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0];
+        K = Math.tan(Math.PI * 38.13547087602444 / rate);
+        const Q2 = 0.5003270373238773; a0 = 1 + K / Q2 + K * K;
+        return [shelf, [1, -2, 1, 2 * (K * K - 1) / a0, (1 - K / Q2 + K * K) / a0]];
+      };
+      const [[b0, b1, b2, a1, a2], [c0, c1, c2, d1, d2]] = filters();
+      const step = Math.round(rate / 10), steps = Math.floor(chans[0].length / step);
+      const power = new Float64Array(steps);
+      for (const x of chans) {
+        let x1 = 0, x2 = 0, y1 = 0, y2 = 0, z1 = 0, z2 = 0;
+        for (let s = 0, i = 0; s < steps; s++) {
+          let sum = 0;
+          for (const end = i + step; i < end; i++) {
+            const y = b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+            x2 = x1; x1 = x[i];
+            const z = c0 * y + c1 * y1 + c2 * y2 - d1 * z1 - d2 * z2;
+            y2 = y1; y1 = y; z2 = z1; z1 = z;
+            sum += z * z;
+          }
+          power[s] += sum / step;
+        }
+      }
+      const blocks = [];
+      for (let s = 0; s + 4 <= steps; s++) blocks.push((power[s] + power[s + 1] + power[s + 2] + power[s + 3]) / 4);
+      const lufs = (p) => -0.691 + 10 * Math.log10(p);
+      const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
+      const heard = blocks.filter((p) => lufs(p) > -70);
+      if (!heard.length) return -Infinity;
+      const gate = lufs(mean(heard)) - 10, kept = heard.filter((p) => lufs(p) > gate);
+      return kept.length ? lufs(mean(kept)) : -Infinity;
+    };
+    // The channels turned up by `gain` and limited. For each sample: the volume it needs
+    // to fit under the ceiling, dropping at once and recovering slowly; then the lowest
+    // of those over the next few milliseconds, averaged, so the volume is already down
+    // when a peak arrives. `low` is the lowest volume it had to use.
+    const limit = (chans, gain, rate) => {
+      const len = chans[0].length, n = Math.max(1, Math.round(LOOKAHEAD * rate)), rel = 1 - Math.exp(-1 / (RELEASE * rate));
+      const g = new Float32Array(len), lowest = new Float32Array(len);
+      for (let i = 0, now = 1; i < len; i++) {
+        let peak = 0;
+        for (const x of chans) { const v = Math.abs(x[i]) * gain; if (v > peak) peak = v; }
+        now = Math.min(peak > CEILING ? CEILING / peak : 1, now + (1 - now) * rel);
+        g[i] = now;
+      }
+      const queue = new Int32Array(len); // sliding lowest: positions whose g rises from head to tail
+      for (let i = 0, head = 0, tail = 0; i < len; i++) {
+        while (tail > head && g[queue[tail - 1]] >= g[i]) tail--;
+        queue[tail++] = i;
+        if (queue[head] < i - n) head++;
+        lowest[i] = g[queue[head]];
+      }
+      const out = chans.map(() => new Float32Array(len));
+      let sum = 0, low = 1;
+      for (let k = 1; k <= n; k++) sum += lowest[Math.min(k, len - 1)];
+      for (let j = 0; j < len; j++) {
+        const vol = Math.min(1, sum / n) * gain;
+        if (vol / gain < low) low = vol / gain;
+        for (let c = 0; c < chans.length; c++) out[c][j] = chans[c][j] * vol;
+        sum += lowest[Math.min(j + n + 1, len - 1)] - lowest[Math.min(j + 1, len - 1)];
+      }
+      return { out, low };
+    };
+    // A WAV as Strudel writes it (16-bit) in; the same, at the target loudness, out.
+    // `deepest` is the most the limiter may turn a peak down, in dB; past that the file
+    // is left short of the target. Returns null for a file it does not understand or
+    // that is silent.
+    return async (blob, target, deepest = Infinity) => {
+      const buf = await blob.arrayBuffer(), view = new DataView(buf);
+      const tag = (at) => String.fromCharCode(view.getUint8(at), view.getUint8(at + 1), view.getUint8(at + 2), view.getUint8(at + 3));
+      if (buf.byteLength < 46 || tag(0) !== 'RIFF' || tag(36) !== 'data' || view.getUint16(20, true) !== 1 || view.getUint16(34, true) !== 16) return null;
+      const count = view.getUint16(22, true), rate = view.getUint32(24, true);
+      const pcm = new Int16Array(buf, 44, Math.floor((buf.byteLength - 44) / 2)), len = Math.floor(pcm.length / count);
+      const chans = Array.from({ length: count }, (_, c) => { const x = new Float32Array(len); for (let i = 0; i < len; i++) x[i] = pcm[i * count + c] / 32768; return x; });
+      const before = loudness(chans, rate);
+      if (!Number.isFinite(before)) return null;
+      let peak = 0;
+      for (const x of chans) for (let i = 0; i < len; i++) { const v = Math.abs(x[i]); if (v > peak) peak = v; }
+      const most = Math.min(MOST, deepest + 20 * Math.log10(CEILING / peak)); // raising by this makes the deepest cut `deepest`
+      let raise = Math.min(most, target - before), out, low, after;
+      for (let pass = 0; pass < 5; pass++) {
+        ({ out, low } = limit(chans, 10 ** (raise / 20), rate));
+        after = loudness(out, rate);
+        if (Math.abs(target - after) < 0.1 || raise >= most) break;
+        raise = Math.min(most, raise + target - after);
+        await new Promise((r) => setTimeout(r)); // let the page breathe between passes
+      }
+      const file = new ArrayBuffer(44 + len * count * 2), samples = new Int16Array(file, 44);
+      new Uint8Array(file).set(new Uint8Array(buf, 0, 44));
+      new DataView(file).setUint32(4, 36 + len * count * 2, true); new DataView(file).setUint32(40, len * count * 2, true);
+      for (let c = 0; c < count; c++) for (let i = 0; i < len; i++) { const v = Math.max(-1, Math.min(1, out[c][i])); samples[i * count + c] = Math.round(v < 0 ? v * 32768 : v * 32767); }
+      return { blob: new Blob([file], { type: 'audio/wav' }), before, after, raise, limited: -20 * Math.log10(low) };
+    };
+  })();
 
   // ---- Export: render the piece in the editor to a WAV file ---------------------------
   // Strudel renders the sound without playing it, faster than real time, and the browser
@@ -985,13 +1627,6 @@ stack(
   // of its loops). The last notes are left to ring out for a few seconds after the end.
   {
     const MAX_MIN = 30; // one file is built in memory, so its length has a limit
-    // How many bars a beat takes to come round again: the shortest of 1, 2, 4 ... 32 bars
-    // after which the same notes repeat. A beat with chance in it never repeats exactly.
-    const loopBars = (pat) => {
-      const sig = (a, b) => pat.queryArc(a, b).filter((h) => h.hasOnset()).map((h) => (h.whole.begin - a).toFixed(4) + JSON.stringify(h.value)).sort().join('|');
-      try { for (const n of [1, 2, 4, 8, 16, 32]) if (sig(0, n) === sig(n, 2 * n)) return n; } catch {}
-      return 16;
-    };
     $('export').onclick = async () => {
       const name = $('name').value.trim() || 'Untitled', code = ed().code;
       const spec = $('bars').value.trim(), m = /^(\d+)(?:\s*-\s*(\d+))?$/.exec(spec);
@@ -1019,10 +1654,41 @@ stack(
         const cut = pat.filterHaps((h) => (h.whole?.begin ?? h.part.begin) < end);
         document.addEventListener('strudel.log', progress);
         rendering = true; limiter.low = 1; limiter.offlineAt = null;
-        await renderPatternAudio(cut, cps, begin, end + tail, 44100, 128, false, name + (begin || spec ? ` bars ${begin + 1}-${end}` : ''));
+        // Loudness: a target in LUFS, or null to keep the file as rendered. Auto takes a
+        // fast piece towards the loudness of released club music, but only as far as the
+        // limiter can go without cutting peaks by more than 6 dB, and leaves a slower one alone.
+        const choice = store('loud', $('loud').value);
+        const target = choice === 'auto' ? (cps * 240 > 110 ? -9 : null) : choice === 'asis' ? null : Number(choice);
+        const file = name + (begin || spec ? ` bars ${begin + 1}-${end}` : '');
+        // Strudel saves the file itself as soon as it is rendered. When the file is to be
+        // made louder first, it is caught on its way out and held back.
+        const makeUrl = URL.createObjectURL, click = HTMLAnchorElement.prototype.click;
+        let wav = null, held = null;
+        if (target != null) {
+          URL.createObjectURL = (b) => { const url = makeUrl.call(URL, b); if (b instanceof Blob && b.type === 'audio/wav') { wav = b; held = url; } return url; };
+          HTMLAnchorElement.prototype.click = function () { if (!held || this.href !== held) click.call(this); };
+        }
+        try { await renderPatternAudio(cut, cps, begin, end + tail, 44100, 128, false, file); }
+        finally { URL.createObjectURL = makeUrl; HTMLAnchorElement.prototype.click = click; }
         await new Promise((r) => setTimeout(r, 50)); // let the limiter's last report arrive
-        const limited = limiter.offlineAt !== 0 ? ' The limiter was not in place in time, so loud peaks may clip.'
+        let limited = limiter.offlineAt !== 0 ? ' The limiter was not in place in time, so loud peaks may clip.'
           : limiter.low < 0.995 ? ` The limiter turned the loudest peak down ${(-20 * Math.log10(limiter.low)).toFixed(1)} dB.` : '';
+        if (wav) {
+          say(`Exporting ${name}: setting the loudness…`, false, true);
+          await new Promise((r) => setTimeout(r, 30)); // show the message before the work starts
+          const done = await master(wav, target, choice === 'auto' ? 6 : Infinity);
+          const a = document.createElement('a');
+          a.href = makeUrl.call(URL, done?.blob ?? wav); a.download = file + '.wav';
+          document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+          if (!done) limited += ' The loudness could not be set, so the file is as played.';
+          else {
+            const lufs = (v) => v.toFixed(1).replace('-', '\u2212') + ' LUFS';
+            limited = ` Loudness ${lufs(done.before)} ${done.raise < 0 ? 'lowered' : 'raised'} to ${lufs(done.after)}`
+              + (done.limited >= 0.1 ? `; the limiter turned the loudest peak down ${done.limited.toFixed(1)} dB.` : '.')
+              + (done.after >= target - 0.5 ? '' : choice === 'auto' ? ` Auto stops there; set Loudness to -9 LUFS to push it all the way.`
+                : ` That is short of ${lufs(target)}: the piece is too quiet to bring all the way up.`);
+          }
+        }
         say(`Exported ${end - begin} bars of ${name} (${length(Math.round(seconds))}) to your downloads folder.` + limited, limiter.offlineAt !== 0, true);
       } catch (err) { say('Export failed: ' + err.message, true); }
       finally {
@@ -1071,9 +1737,12 @@ stack(
     }
     try {
       await refresh();
-      if (tracks.length) await load(tracks[0], tracks[0].versions[0]);
-    } catch (err) { $('empty').hidden = false; $('empty').textContent = 'Could not load tracks: ' + err.message; }
+      // Open the newest piece of the kind the list is showing.
+      const first = tracks.find((t) => kindOf(t) === listKind) ?? tracks[0];
+      if (first) await load(first, first.versions[0], true);
+    } catch (err) { $('empty').hidden = false; $('empty').textContent = 'Could not load the saved pieces: ' + err.message; }
   })();
+})();
 </script>
 </body>
 </html>
