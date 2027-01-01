@@ -92,6 +92,7 @@ else {
   app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
   app.on('window-all-closed', () => app.quit());
   app.whenReady().then(async () => {
+    if (!app.isPackaged) app.dock?.setIcon(path.join(__dirname, 'build', 'icon.png')); // the built app carries its icon itself
     await shellEnv();
     const port = await listen(require('./server').server); // loaded after shellEnv: it reads TOKA_TRACKS as it loads
     open(port);

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- The app icon: a step grid on the sketchpad's dark ground, one step in its orange. -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#0A0A0B" stroke="#EDEBE6" stroke-opacity="0.14" stroke-width="4"/>
+  <rect x="212" y="212" width="120" height="120" fill="#EDEBE6"/>
+  <rect x="372" y="212" width="120" height="120" fill="#EDEBE6" fill-opacity="0.12"/>
+  <rect x="532" y="212" width="120" height="120" fill="#EDEBE6"/>
+  <rect x="692" y="212" width="120" height="120" fill="#EDEBE6" fill-opacity="0.12"/>
+  <rect x="212" y="372" width="120" height="120" fill="#EDEBE6" fill-opacity="0.12"/>
+  <rect x="372" y="372" width="120" height="120" fill="#EDEBE6" fill-opacity="0.12"/>
+  <rect x="532" y="372" width="120" height="120" fill="#EDEBE6"/>
+  <rect x="692" y="372" width="120" height="120" fill="#EDEBE6" fill-opacity="0.12"/>
+  <rect x="212" y="532" width="120" height="120" fill="#EDEBE6" fill-opacity="0.12"/>
+  <rect x="372" y="532" width="120" height="120" fill="#EE5B2B"/>
+  <rect x="532" y="532" width="120" height="120" fill="#EDEBE6" fill-opacity="0.12"/>
+  <rect x="692" y="532" width="120" height="120" fill="#EDEBE6" fill-opacity="0.12"/>
+  <rect x="212" y="692" width="120" height="120" fill="#EDEBE6"/>
+  <rect x="372" y="692" width="120" height="120" fill="#EDEBE6" fill-opacity="0.12"/>
+  <rect x="532" y="692" width="120" height="120" fill="#EDEBE6" fill-opacity="0.12"/>
+  <rect x="692" y="692" width="120" height="120" fill="#EDEBE6"/>
+</svg>
