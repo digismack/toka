@@ -1,12 +1,36 @@
 {
   "name": "toka",
   "version": "1.0.0",
+  "description": "Music written as code, and a sketchpad to write it in.",
+  "main": "app.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "app": "electron .",
+    "app:build": "electron-builder --mac dir"
   },
   "private": true,
   "license": "AGPL-3.0-or-later",
   "dependencies": {
     "@anthropic-ai/sdk": "^1.18.0"
+  },
+  "devDependencies": {
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "app.toka.sketchpad",
+    "productName": "toka",
+    "files": [
+      "app.js",
+      "server.js",
+      "facts.js",
+      "words.js",
+      "index.html",
+      "presets/**"
+    ],
+    "mac": {
+      "target": "dir",
+      "category": "public.app-category.music"
+    }
   }
 }

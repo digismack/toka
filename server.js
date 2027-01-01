@@ -250,7 +250,7 @@ const send = (res, status, body, type = 'application/json') => {
   res.end(type === 'application/json' ? JSON.stringify(body) : body);
 };
 
-http.createServer((req, res) => {
+const server = http.createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   const parts = url.pathname.split('/').filter(Boolean);
   try {
@@ -333,4 +333,9 @@ http.createServer((req, res) => {
   } catch (e) {
     send(res, 500, { error: e.message });
   }
-}).listen(PORT, '127.0.0.1', () => console.log(`Sketchpad: http://localhost:${PORT}\nYour tracks: ${TRACKS}`));
+});
+
+// Run with node, the server starts here. The Mac app (app.js) loads this file instead
+// and starts the server itself, on a port of its own.
+if (require.main === module) server.listen(PORT, '127.0.0.1', () => console.log(`Sketchpad: http://localhost:${PORT}\nYour tracks: ${TRACKS}`));
+module.exports = { server };

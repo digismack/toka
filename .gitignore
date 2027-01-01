@@ -16,3 +16,4 @@ tracks/
 *.ogg
 
 npm-debug.log*
+dist/
